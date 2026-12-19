@@ -71,7 +71,7 @@ internal static class P2Oxygen
             _panel.name = source.gameObject.name + " (Player 2)";
             _source = source.gameObject;
             CloneRepair.Fill(_source, _panel, "Player 2 oxygen HUD");
-            MirrorAcrossScreen(source.GetComponent<RectTransform>(), _panel.GetComponent<RectTransform>());
+            PlaceOnRightSide(source.GetComponent<RectTransform>(), _panel.GetComponent<RectTransform>());
             var images = _panel.GetComponentsInChildren(Il2CppType.Of<Image>(), true);
             for (var i = 0; i < images.Length; i++)
             {
@@ -120,31 +120,109 @@ internal static class P2Oxygen
         Plugin.Logger.LogInfo($"Player 2 oxygen: copied breathing state: {string.Join(", ", copied)}");
     }
 
-    // Mirror each piece left-to-right across the screen: player 1's gauge is
-    // bottom-left, so player 2's lands bottom-right at the same height.
-    private static void MirrorAcrossScreen(RectTransform from, RectTransform to)
+    // Shift the cloned PlayerStateInfoPanel root horizontally to the right side of
+    // the screen WITHOUT mutating any child's pivot, anchor, or anchoredPosition.
+    // Why: in Jungle DLC (MainCanvas_JDLC), O2_GaugeBg and UI_Jungle_FilterArea_new
+    // both carry Animator components that continuously drive their anchoredPosition
+    // relative to PlayerStateInfoPanel. Moving individual children caused their
+    // Animators to yank O2_GaugeBg back to x=64 with flipped pivot=1 (off the left
+    // edge, overlapping P1) while leaving UI_Jungle_FilterArea_new stranded on the
+    // right edge. Shifting the parent keeps all children docked together, prevents
+    // Animator snap-back, and avoids right-edge clipping of Background/LootsInfoPanel.
+    private static void PlaceOnRightSide(RectTransform from, RectTransform to)
     {
         if (from == null || to == null)
             return;
+        Canvas.ForceUpdateCanvases();
         var canvas = from.GetComponentInParent<Canvas>()?.rootCanvas;
         var canvasRect = canvas?.GetComponent<RectTransform>();
         if (canvasRect == null)
             return;
-        var corners = new Vector3[4];
-        canvasRect.GetWorldCorners(corners);
-        var left = corners[0].x;
-        var right = corners[2].x;
-        for (var i = 0; i < to.childCount && i < from.childCount; i++)
+        var canvasCorners = new Vector3[4];
+        canvasRect.GetWorldCorners(canvasCorners);
+        var canvasLeft = canvasCorners[0].x;
+        var canvasRight = canvasCorners[2].x;
+        var canvasW = canvasRight - canvasLeft;
+        if (canvasW <= 0.001f)
+            return;
+
+        if (!TryMeasureVisualBoundsX(from, canvasLeft, canvasLeft + canvasW * 0.55f, out var visMinX, out var visMaxX))
         {
-            var child = to.GetChild(i)?.TryCast<RectTransform>();
-            var original = from.GetChild(i)?.TryCast<RectTransform>();
-            if (child == null || original == null)
-                continue;
-            child.pivot = new Vector2(1f - original.pivot.x, original.pivot.y);
-            var p = original.position;
-            child.position = new Vector3(left + right - p.x, p.y, p.z);
-            Plugin.Logger.LogInfo($"   placed {child.name}: x {p.x:F2} -> {child.position.x:F2} (screen {left:F2}..{right:F2})");
+            // Fallback: use direct children bounds.
+            visMinX = float.MaxValue;
+            visMaxX = float.MinValue;
+            var corners = new Vector3[4];
+            for (var i = 0; i < from.childCount; i++)
+            {
+                var ch = from.GetChild(i)?.TryCast<RectTransform>();
+                if (ch == null || !ch.gameObject.activeInHierarchy)
+                    continue;
+                ch.GetWorldCorners(corners);
+                visMinX = Mathf.Min(visMinX, corners[0].x, corners[2].x);
+                visMaxX = Mathf.Max(visMaxX, corners[0].x, corners[2].x);
+            }
+            if (visMinX > visMaxX)
+                return;
         }
+
+        // Keep symmetric right margin (at least 1.5% of canvas width so nothing touches/clips the right edge).
+        var leftMargin = Mathf.Clamp(visMinX - canvasLeft, canvasW * 0.015f, canvasW * 0.035f);
+        var targetMaxX = canvasRight - leftMargin;
+        var shiftWorldX = targetMaxX - visMaxX;
+
+        // Reset to match source first, then apply world-X shift to the root panel.
+        to.anchorMin = from.anchorMin;
+        to.anchorMax = from.anchorMax;
+        to.pivot = from.pivot;
+        to.sizeDelta = from.sizeDelta;
+        to.anchoredPosition = from.anchoredPosition;
+        var p = to.position;
+        to.position = new Vector3(p.x + shiftWorldX, p.y, p.z);
+
+        var normMin = (visMinX + shiftWorldX - canvasLeft) / canvasW;
+        var normMax = (visMaxX + shiftWorldX - canvasLeft) / canvasW;
+        Plugin.Logger.LogInfo(
+            $"Player 2 oxygen HUD: shifted root panel right by {shiftWorldX:F2} (vis x=[{normMin:F2}..{normMax:F2}], margin={leftMargin / canvasW:F3})");
+    }
+
+    private static bool TryMeasureVisualBoundsX(RectTransform root, float minAllowedX, float maxAllowedX, out float minX, out float maxX)
+    {
+        minX = float.MaxValue;
+        maxX = float.MinValue;
+        var corners = new Vector3[4];
+        var graphics = root.GetComponentsInChildren<Graphic>(false);
+        for (var i = 0; i < graphics.Length; i++)
+        {
+            var g = graphics[i];
+            if (g == null || !g.enabled || !g.gameObject.activeInHierarchy)
+                continue;
+            // Ignore empty/invisible helpers or off-panel buff trays that may not be showing icons.
+            if (IsUnderName(g.transform, root, "BuffItemPanel") ||
+                IsUnderName(g.transform, root, "ShieldUIParent"))
+                continue;
+            var rt = g.rectTransform;
+            if (rt == null || rt.rect.width <= 1f || rt.rect.height <= 1f)
+                continue;
+            rt.GetWorldCorners(corners);
+            var x0 = Mathf.Min(corners[0].x, corners[2].x);
+            var x1 = Mathf.Max(corners[0].x, corners[2].x);
+            if (x1 < minAllowedX - 1f || x0 > maxAllowedX + 1f)
+                continue;
+            minX = Mathf.Min(minX, x0);
+            maxX = Mathf.Max(maxX, x1);
+        }
+        return minX < maxX;
+    }
+
+    private static bool IsUnderName(Transform t, Transform stopAt, string name)
+    {
+        while (t != null && t != stopAt)
+        {
+            if (string.Equals(t.name, name, StringComparison.Ordinal))
+                return true;
+            t = t.parent;
+        }
+        return false;
     }
 
     // The oxygen panel's root may cover the whole screen with the gauge
@@ -197,7 +275,10 @@ internal static class P2Oxygen
             {
                 _refreshAt = -1f;
                 if (_source != null && _panel != null)
+                {
                     CloneRepair.Fill(_source, _panel, "Player 2 oxygen HUD (after start-up)");
+                    PlaceOnRightSide(_source.GetComponent<RectTransform>(), _panel.GetComponent<RectTransform>());
+                }
                 try
                 {
                     h2.UpdateUIInfo(h2.HP);

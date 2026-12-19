@@ -27,6 +27,7 @@ internal static class CoopBossJungleTest
 {
     private static ConfigEntry<bool> _autoRun;
     private static ConfigEntry<bool> _autoQuit;
+    private static ConfigEntry<bool> _jungleHudOnly;
 
     private static bool _running;
     private static bool _autoStarted;
@@ -66,6 +67,8 @@ internal static class CoopBossJungleTest
             "Auto-run the live observable Jungle DLC (surface + dive) & Boss Fight regression test suite on boot.");
         _autoQuit = config.Bind("Test", "BossJungleAutoQuit", true,
             "Quit the game 5 seconds after the live Boss & Jungle regression suite completes.");
+        _jungleHudOnly = config.Bind("Test", "JungleHudDiagOnly", false,
+            "Quick diagnostic: jump straight to DR_Jungle_Lake, dump HUD layout + screenshot, and quit.");
     }
 
     private static string LogPath => Path.Combine(Paths.BepInExRootPath, "coop_boss_jungle_tests.log");
@@ -112,6 +115,11 @@ internal static class CoopBossJungleTest
         catch { }
         if (!P2Keys.Joined)
             P2Keys.JoinFromController();
+        if (_jungleHudOnly != null && _jungleHudOnly.Value)
+        {
+            Next(30, "[DIAG] JUNGLE UNDERWATER LAKE HUD", "Jumping straight to DR_Jungle_Lake...");
+            return;
+        }
         Next(10, "[1/6] JUNGLE SURFACE (DR_Jungle_Lobby)", "Travelling to Jungle Village (Daytime)...");
     }
 
@@ -133,10 +141,11 @@ internal static class CoopBossJungleTest
         }
         var sceneAge = Time.realtimeSinceStartup - _sceneAt;
 
-        // Auto-boot from title screen when RunBossJungleSuite = true
+        // Auto-boot from title screen when RunBossJungleSuite = true or JungleHudDiagOnly = true
         if (!_running)
         {
-            if (_autoRun == null || !_autoRun.Value || _autoStarted)
+            var wantAuto = (_autoRun != null && _autoRun.Value) || (_jungleHudOnly != null && _jungleHudOnly.Value);
+            if (!wantAuto || _autoStarted)
                 return;
 
             if (scene == "DR_Title" && !_titleClicked && sceneAge > 4.5f)
@@ -495,9 +504,22 @@ internal static class CoopBossJungleTest
                         var splitOn = SplitScreenCamera.Active;
                         var invOk = p2 != null && p2.InvicibleDuration > 0.5f;
                         var tsOk = Mathf.Abs(_p1AimTs - 1f) < 0.02f;
-                        var ok = p2 != null && _p2AccumMove > 1.2f && noDupMetaGun && splitOn && invOk && tsOk;
+                        var o2RectOk = CheckRectOnRight(P2Oxygen.Panel?.transform.Find("O2_GaugeBg") as RectTransform, out var o2MinX, out var o2MaxX);
+                        var eqRectOk = CheckRectOnRight(P2Hud.Copy?.GetComponent<RectTransform>(), out var eqMinX, out var eqMaxX);
+                        var ok = p2 != null && _p2AccumMove > 1.2f && noDupMetaGun && splitOn && invOk && tsOk && o2RectOk && eqRectOk;
                         Result(ok, "Scenario 3: Jungle Underwater Lake (DR_Jungle_Lake)",
-                            $"p2Swam={_p2AccumMove:F2}m split={splitOn} noDupMetaGun={noDupMetaGun} invDur={p2?.InvicibleDuration:F2}s p1BulletTimeTS={_p1AimTs:F2}");
+                            $"p2Swam={_p2AccumMove:F2}m split={splitOn} noDupMetaGun={noDupMetaGun} invDur={p2?.InvicibleDuration:F2}s p1BulletTimeTS={_p1AimTs:F2} p2O2X=[{o2MinX:F2}..{o2MaxX:F2}] p2EqX=[{eqMinX:F2}..{eqMaxX:F2}]");
+                        try
+                        {
+                            HudDump.Dump("Scenario 3 DR_Jungle_Lake");
+                            ScreenCapture.CaptureScreenshot(Path.Combine(Paths.BepInExRootPath, "hud_DR_Jungle_Lake.png"));
+                        }
+                        catch { }
+                        if (_jungleHudOnly != null && _jungleHudOnly.Value)
+                        {
+                            Next(70, "JUNGLE HUD DIAGNOSTIC COMPLETE", "Captured coop_hud_DR_Jungle_Lake.txt & hud_DR_Jungle_Lake.png");
+                            break;
+                        }
                         Next(38, "[3->4] RETURNING TO BLUEHOLE BOAT", "Resetting Jungle zone cleanly via DR_Lobby before Boss fights...");
                     }
                     break;
@@ -986,6 +1008,29 @@ internal static class CoopBossJungleTest
         else if (dir.x < -0.35f) P2Keys.Fake.Add(P2Keys.Action.Left);
         if (dir.y > 0.35f) P2Keys.Fake.Add(P2Keys.Action.Up);
         else if (dir.y < -0.35f) P2Keys.Fake.Add(P2Keys.Action.Down);
+    }
+
+    private static bool CheckRectOnRight(RectTransform rt, out float minX, out float maxX)
+    {
+        minX = maxX = -1f;
+        if (rt == null || Screen.width <= 0)
+            return false;
+        try
+        {
+            var canvas = rt.GetComponentInParent<Canvas>()?.rootCanvas;
+            var cam = canvas != null && canvas.renderMode != RenderMode.ScreenSpaceOverlay ? canvas.worldCamera : null;
+            var corners = new Vector3[4];
+            rt.GetWorldCorners(corners);
+            var a = RectTransformUtility.WorldToScreenPoint(cam, corners[0]);
+            var b = RectTransformUtility.WorldToScreenPoint(cam, corners[2]);
+            minX = Mathf.Min(a.x, b.x) / Screen.width;
+            maxX = Mathf.Max(a.x, b.x) / Screen.width;
+            return minX >= 0.50f && maxX <= 1.005f;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     internal static void Draw()

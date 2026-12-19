@@ -52,8 +52,10 @@ internal static class P2Hud
             var copyRect = copyObject.GetComponent<RectTransform>();
             // Player 2: top-right (copy still has the original bottom-right layout).
             Place(originalRect, copyRect, false, true);
+            ClampInsideCanvas(copyRect);
             // Player 1: top-left.
             MovePlayerOnePanel(originalRect, originalRect);
+            ClampInsideCanvas(originalRect);
             var images = copyObject.GetComponentsInChildren(Il2CppType.Of<Image>(), true);
             for (var i = 0; i < images.Length; i++)
             {
@@ -113,6 +115,69 @@ internal static class P2Hud
         to.pivot = pivot;
         to.anchoredPosition = pos;
         to.sizeDelta = size;
+    }
+
+    // Ensure no active graphic inside a repositioned ActionSwitchUI clips past the canvas edges.
+    private static void ClampInsideCanvas(RectTransform panel)
+    {
+        if (panel == null)
+            return;
+        try
+        {
+            Canvas.ForceUpdateCanvases();
+            var canvasRect = panel.GetComponentInParent<Canvas>()?.rootCanvas?.GetComponent<RectTransform>();
+            if (canvasRect == null)
+                return;
+            var cc = new Vector3[4];
+            canvasRect.GetWorldCorners(cc);
+            var cLeft = cc[0].x;
+            var cRight = cc[2].x;
+            var cBottom = cc[0].y;
+            var cTop = cc[2].y;
+            var cW = cRight - cLeft;
+            var cH = cTop - cBottom;
+            if (cW <= 0.001f || cH <= 0.001f)
+                return;
+
+            var minX = float.MaxValue;
+            var maxX = float.MinValue;
+            var minY = float.MaxValue;
+            var maxY = float.MinValue;
+            var corners = new Vector3[4];
+            var graphics = panel.GetComponentsInChildren<Graphic>(false);
+            for (var i = 0; i < graphics.Length; i++)
+            {
+                var g = graphics[i];
+                if (g == null || !g.enabled || !g.gameObject.activeInHierarchy)
+                    continue;
+                var rt = g.rectTransform;
+                if (rt == null || rt.rect.width <= 1f || rt.rect.height <= 1f)
+                    continue;
+                rt.GetWorldCorners(corners);
+                minX = Mathf.Min(minX, corners[0].x, corners[2].x);
+                maxX = Mathf.Max(maxX, corners[0].x, corners[2].x);
+                minY = Mathf.Min(minY, corners[0].y, corners[2].y);
+                maxY = Mathf.Max(maxY, corners[0].y, corners[2].y);
+            }
+            if (minX > maxX)
+                return;
+
+            var marginX = cW * 0.015f;
+            var marginY = cH * 0.015f;
+            var dx = 0f;
+            var dy = 0f;
+            if (maxX > cRight - marginX) dx = (cRight - marginX) - maxX;
+            else if (minX < cLeft + marginX) dx = (cLeft + marginX) - minX;
+            if (maxY > cTop - marginY) dy = (cTop - marginY) - maxY;
+            else if (minY < cBottom + marginY) dy = (cBottom + marginY) - minY;
+            if (Mathf.Abs(dx) > 0.001f || Mathf.Abs(dy) > 0.001f)
+            {
+                var p = panel.position;
+                panel.position = new Vector3(p.x + dx, p.y + dy, p.z);
+                Plugin.Logger.LogInfo($"Player 2 HUD: clamped {panel.name} inside canvas by ({dx:F2}, {dy:F2})");
+            }
+        }
+        catch { }
     }
 
     // Player 1's panel normally sits bottom-right; remember where, so it can

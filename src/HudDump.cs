@@ -47,6 +47,12 @@ internal static class HudDump
                 text.AppendLine($"  {pair.Key} x{pair.Value}");
             var path = Path.Combine(BepInEx.Paths.BepInExRootPath, "coop_hud.txt");
             File.WriteAllText(path, text.ToString());
+            var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            if (!string.IsNullOrEmpty(scene))
+            {
+                var scenePath = Path.Combine(BepInEx.Paths.BepInExRootPath, $"coop_hud_{scene}.txt");
+                File.WriteAllText(scenePath, text.ToString());
+            }
             Plugin.Logger.LogInfo($"HUD layout written to {path} ({reason})");
         }
         catch (Exception exception)
@@ -77,8 +83,17 @@ internal static class HudDump
                 Vector2 b = RectTransformUtility.WorldToScreenPoint(cam, Corners[2]);
                 var cx = (a.x + b.x) * 0.5f / Screen.width;
                 var cy = (a.y + b.y) * 0.5f / Screen.height;
+                var minX = Mathf.Min(a.x, b.x) / Screen.width;
+                var maxX = Mathf.Max(a.x, b.x) / Screen.width;
+                var minY = Mathf.Min(a.y, b.y) / Screen.height;
+                var maxY = Mathf.Max(a.y, b.y) / Screen.height;
                 bottomRight = cx > 0.55f && cy < 0.45f;
-                where = $" at=({cx:F2},{cy:F2}) size=({(b.x - a.x):F0}x{(b.y - a.y):F0})";
+                where = $" at=({cx:F2},{cy:F2}) x=[{minX:F2}..{maxX:F2}] y=[{minY:F2}..{maxY:F2}] size=({(b.x - a.x):F0}x{(b.y - a.y):F0})";
+                if (child.name.Contains("ActionSwitch") || child.name.Contains("PlayerStateInfo") ||
+                    child.name.Contains("O2_GaugeBg") || child.name.Contains("FilterArea"))
+                {
+                    where += $" anc=({rect.anchorMin.x:F2},{rect.anchorMin.y:F2}->{rect.anchorMax.x:F2},{rect.anchorMax.y:F2}) piv=({rect.pivot.x:F2},{rect.pivot.y:F2}) ap=({rect.anchoredPosition.x:F0},{rect.anchoredPosition.y:F0}) sd=({rect.sizeDelta.x:F0},{rect.sizeDelta.y:F0})";
+                }
             }
             var components = new List<string>();
             foreach (var component in child.GetComponents<Component>())
