@@ -50,8 +50,11 @@ internal static class P2Hud
             _copy = copyObject.GetComponent<ActionSwitchUI>();
             var originalRect = source.GetComponent<RectTransform>();
             var copyRect = copyObject.GetComponent<RectTransform>();
-            // Player 2: top-right (copy still has the original bottom-right layout).
-            Place(originalRect, copyRect, false, true);
+            // Player 2: top-left of the right half-screen (x ≈ [0.538..0.772], y ≈ [0.87..0.97]).
+            // This mirrors P1's top-left corner inside P2's own split-screen viewport and keeps
+            // clear of BOTH center MissionRadar (x=[0.47..0.53]) AND top-right mission/recipe/target
+            // HUD icons (ItemExplorationPanel x=[0.80..0.98], TargetHUDIndicatorMarker x=[0.92..1.00]).
+            PlaceForPlayer2RightHalf(originalRect, copyRect);
             ClampInsideCanvas(copyRect);
             // Player 1: top-left.
             MovePlayerOnePanel(originalRect, originalRect);
@@ -115,6 +118,26 @@ internal static class P2Hud
         to.pivot = pivot;
         to.anchoredPosition = pos;
         to.sizeDelta = size;
+    }
+
+    // Place P2's ActionSwitchUI at the top-left of the right half-screen (just past center
+    // MissionRadar at x=0.53, and cleanly left of top-right ItemExplorationPanel at x=0.80
+    // and right-edge TargetHUDIndicatorMarker at x=0.92..1.00).
+    private static void PlaceForPlayer2RightHalf(RectTransform from, RectTransform to)
+    {
+        if (from == null || to == null)
+            return;
+        const float p2Scale = 0.90f;
+        to.anchorMin = new Vector2(0.5f, 1f);
+        to.anchorMax = new Vector2(0.5f, 1f);
+        to.pivot = new Vector2(0f, 1f);
+        to.localScale = from.localScale * p2Scale;
+        to.sizeDelta = from.sizeDelta;
+        var yOffset = -Mathf.Abs(from.anchoredPosition.y);
+        if (yOffset > -20f)
+            yOffset = -36f;
+        // +72 ref px past center (= 0.5375 on 1920 ref width), right edge ≈ 0.772.
+        to.anchoredPosition = new Vector2(72f, yOffset);
     }
 
     // Ensure no active graphic inside a repositioned ActionSwitchUI clips past the canvas edges.

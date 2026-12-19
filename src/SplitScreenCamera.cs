@@ -721,6 +721,19 @@ internal static class SplitScreenCamera
                 return;
         }
 
+        // Safety net: never leave P1's CameraManager pulled toward a P2-owned target
+        // (e.g. a fish hooked by P2's harpoon, P2's gun laser sight, or a world gimmick near P2).
+        if (!StoryCoop.InStory && !BossCoop.InBossCutscene)
+        {
+            try
+            {
+                var sec = camMgr.SecondTargetTransform;
+                if (sec != null && CameraGuard.IsP2OwnedOrNearP2Only(sec))
+                    camMgr.RemoveSecondTarget();
+            }
+            catch { }
+        }
+
         var now = Time.realtimeSinceStartup;
 
         // Periodically trigger FishAllocators near P2 (every 0.5s).

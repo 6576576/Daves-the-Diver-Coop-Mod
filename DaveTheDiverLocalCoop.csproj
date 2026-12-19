@@ -7,7 +7,7 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>DaveTheDiverLocalCoop</AssemblyName>
-    <Version>0.4.1</Version>
+    <Version>0.4.2</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GameInstallPath Condition="'$(GameInstallPath)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Dave the Diver</GameInstallPath>
     <GameManaged Condition="'$(GameManaged)' == ''">$(GameInstallPath)\DaveTheDiver_Data\Managed</GameManaged>

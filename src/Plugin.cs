@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace DaveTheDiverCoop;
 
-[BepInPlugin("dev.davethedivercoop.local", "Dave the Diver Local Coop", "0.4.1")]
+[BepInPlugin("dev.davethedivercoop.local", "Dave the Diver Local Coop", "0.4.2")]
 public sealed class Plugin : BaseUnityPlugin
 {
     internal static new ManualLogSource Logger;

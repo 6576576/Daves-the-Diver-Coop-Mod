@@ -1,4 +1,4 @@
-# Daves the Divers: Local Co-op for Dave the Diver (`mono-port`, v0.4.1)
+# Daves the Divers: Local Co-op for Dave the Diver (`mono-port`, v0.4.2)
 
 A BepInEx 5 mod that adds a **second, purple Dave** to *Dave the Diver* for local co-op on one PC — with **split-screen dual cameras**, **native Xbox / PS5 DualSense / Nintendo Switch Pro controller support**, **Bluehole + Jungle DLC** (surface, evening grill, and underwater lake), **Boss fights**, **Farm**, **Story cutscenes**, and **Sushi Bar parallel mini-games**.
 
@@ -11,8 +11,8 @@ This fork builds on [masonan777/Daves-the-Diver-Coop-Mod](https://github.com/mas
 ## What works (verified on Steam Mono build 27054572)
 
 **Underwater Dives & Split-Screen**
-- **Split-screen dual cameras (`F1` to toggle)**: P1 on the left half, P2 on the right half, with full-screen URP UI compositing, independent LOD / fish spawning, independent headlights/fog, and automatic yield during cutscenes and menus.
-- **Full 2-player dive gameplay**: P2 swims, dashes, uses harpoon, knife, guns, and helper items with their own purple oxygen/shield/depth HUD (bottom-right) and equipment bar (top-right). Cargo weight is shared; if either diver runs out of O2, the dive ends.
+- **Split-screen dual cameras (`F1` to toggle)**: P1 on the left half, P2 on the right half, with full-screen URP UI compositing, independent LOD / fish spawning, independent headlights/fog, full P1 camera isolation from P2 harpoon/weapon/zoom/shake requests, and automatic yield during cutscenes and menus.
+- **Full 2-player dive gameplay**: P2 swims, dashes, uses harpoon, knife, guns, and helper items with their own purple oxygen/shield/depth HUD (bottom-right) and equipment bar (top-left of P2's right half, clearing both the center mission radar and top-right mission/target icons). Cargo weight is shared; if either diver runs out of O2, the dive ends.
 - **Isolated bullet-time / aim focus**: P1's harpoon/gun aim uses a local slow-mo bubble instead of slowing global `Time.timeScale` for P2; P2 gets their own local slow-mo bubble + subtle aim assist (`[Player2Focus]`).
 - **Shark grabs & Sawtooth sharks**: Sawtooth shark (`QTEAble`) and regular shark grabs work independently for both P1 and P2 without locking the other player, bleeding grab animations onto P2, teleporting clinging mobs from P2 to P1, or looping P2's hurt animation.
 - **Flash isolation**: P1 taking damage no longer flashes P2 red.
@@ -22,7 +22,8 @@ This fork builds on [masonan777/Daves-the-Diver-Coop-Mod](https://github.com/mas
 - **Jungle evening grill / sushi bar** (`DR_Jungle_SushiBar`): purple P2 walks, dashes, whacks monkeys, fans the grill, and picks up / serves orders without disrupting P1's prompts.
 - **Jungle underwater lake** (`DR_Jungle_Lake`, `DR_Jungle_Lake_Mahoni`): split-screen dive, properly docked P2 O2 + Jungle Hazard Shield + equipment HUD, isolated `InGameMetaGunSystem`, synced Hazard Shield & Sunang Emitter, and Mahoni net redirect to P2.
 
-**Boss Fights, Farm, Story & Sushi Bar**
+**Boss Fights, Boat, Farm, Story & Sushi Bar**
+- **Bluehole Boat (`DR_Lobby`)** (`BoatDiver.cs`): P2 walks/dashes freely across Cobra's boat deck with independent animations, thumbs-up emote (`Item`), boat station/dive interactions (`Interact`), and strict deck-bounds clamping (`m_MoveArea`) so neither P2 nor P1 moving to the edges can place P2 outside the boat.
 - **Boss fights** (`BossCoop.cs`): SA bosses (verified live on Great White Shark, Mantis Shrimp, Helicoprion) and legacy boss detection — aggro retargets to the nearest alive diver, boss invincibility flags sync to P2, cutscene camera handoff, Wolffish/Mantis Shrimp/Snapping Turtle/Sulong QTE fixes, and in-place retry sync.
 - **Farm** (`FarmCoop.cs`): second purple Dave walks, dashes, waters, sows, fertilizes, harvests, weeds, refills water, and tends chickens alongside P1.
 - **Story / cutscenes** (`StoryCoop.cs`): yields camera cleanly, protects P2 from O2 drain & damage, and brings P2 back beside P1 after cutscene teleports.

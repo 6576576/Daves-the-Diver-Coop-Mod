@@ -165,7 +165,7 @@ internal static class CoopBossJungleTest
             if (_titleClicked &&
                 scene != "DR_Title" && scene != "DR_Logo" &&
                 !scene.StartsWith("Empty", StringComparison.OrdinalIgnoreCase) &&
-                sceneAge > 4f && Loader() != null)
+                sceneAge > 4f && Loader() != null && !Loader().IsChangingScene)
             {
                 _autoStarted = true;
                 StartSuite();
@@ -413,6 +413,8 @@ internal static class CoopBossJungleTest
                         Next(40, "[4/6] BOSS #1: GREAT WHITE SHARK", "Travelling to Boss_008_Great_White_Shark...");
                         break;
                     }
+                    if (loader.IsChangingScene && age < 15f)
+                        break;
                     try
                     {
                         var dm = SingletonNoMono<DayManager>.Instance;
@@ -505,22 +507,21 @@ internal static class CoopBossJungleTest
                         var invOk = p2 != null && p2.InvicibleDuration > 0.5f;
                         var tsOk = Mathf.Abs(_p1AimTs - 1f) < 0.02f;
                         var o2RectOk = CheckRectOnRight(P2Oxygen.Panel?.transform.Find("O2_GaugeBg") as RectTransform, out var o2MinX, out var o2MaxX);
-                        var eqRectOk = CheckRectOnRight(P2Hud.Copy?.GetComponent<RectTransform>(), out var eqMinX, out var eqMaxX);
-                        var ok = p2 != null && _p2AccumMove > 1.2f && noDupMetaGun && splitOn && invOk && tsOk && o2RectOk && eqRectOk;
+                        var eqRectOk = CheckRectOnRight(P2Hud.Copy?.GetComponent<RectTransform>(), out var eqMinX, out var eqMaxX) && eqMinX >= 0.53f && eqMaxX <= 0.80f;
+
+                        // Bug #1 regression check: P2 far from P1 using harpoon/weapon/zoom must NEVER pull or zoom P1's camera.
+                        var camIsolated = VerifyP1CameraIsolatedFromP2(p1, p2, out var camDetail);
+
+                        var ok = p2 != null && _p2AccumMove > 1.2f && noDupMetaGun && splitOn && invOk && tsOk && o2RectOk && eqRectOk && camIsolated;
                         Result(ok, "Scenario 3: Jungle Underwater Lake (DR_Jungle_Lake)",
-                            $"p2Swam={_p2AccumMove:F2}m split={splitOn} noDupMetaGun={noDupMetaGun} invDur={p2?.InvicibleDuration:F2}s p1BulletTimeTS={_p1AimTs:F2} p2O2X=[{o2MinX:F2}..{o2MaxX:F2}] p2EqX=[{eqMinX:F2}..{eqMaxX:F2}]");
+                            $"p2Swam={_p2AccumMove:F2}m split={splitOn} noDupMetaGun={noDupMetaGun} invDur={p2?.InvicibleDuration:F2}s p1BulletTimeTS={_p1AimTs:F2} p2O2X=[{o2MinX:F2}..{o2MaxX:F2}] p2EqX=[{eqMinX:F2}..{eqMaxX:F2}] {camDetail}");
                         try
                         {
                             HudDump.Dump("Scenario 3 DR_Jungle_Lake");
                             ScreenCapture.CaptureScreenshot(Path.Combine(Paths.BepInExRootPath, "hud_DR_Jungle_Lake.png"));
                         }
                         catch { }
-                        if (_jungleHudOnly != null && _jungleHudOnly.Value)
-                        {
-                            Next(70, "JUNGLE HUD DIAGNOSTIC COMPLETE", "Captured coop_hud_DR_Jungle_Lake.txt & hud_DR_Jungle_Lake.png");
-                            break;
-                        }
-                        Next(38, "[3->4] RETURNING TO BLUEHOLE BOAT", "Resetting Jungle zone cleanly via DR_Lobby before Boss fights...");
+                        Next(38, "[3->4] RETURNING TO BLUEHOLE BOAT", "Resetting Jungle zone cleanly via DR_Lobby & verifying Boat P2...");
                     }
                     break;
                 }
@@ -530,7 +531,24 @@ internal static class CoopBossJungleTest
                 {
                     try
                     {
+                        // Clear dive-result flags so returning from automated Jungle Lake doesn't block
+                        // DR_Lobby on the DiveResult summary popup waiting for a mouse click.
+                        if (SingletonNoMono<SceneContext>.hasInstance && SingletonNoMono<SceneContext>.Instance != null)
+                        {
+                            SingletonNoMono<SceneContext>.Instance.SceneType = SceneType.none;
+                            SingletonNoMono<SceneContext>.Instance.PreviousSceneType = SceneType.none;
+                        }
+                        var gs = SaveSystem.GetGameSave();
+                        if (gs != null) gs.GameInfo.ShouldShowDiveResult = false;
                         TravelHelper.FromJungleToBluehole(isSkipSceneMove: false);
+                        // Avoid random Dredge fog morning dialogue interrupting the automated boat walk check.
+                        if (SingletonNoMono<WeatherManager>.hasInstance && SingletonNoMono<WeatherManager>.Instance != null)
+                            SingletonNoMono<WeatherManager>.Instance.ChangeCurrentWeather(WeatherType.Sunny);
+                        if (gs != null && SingletonNoMono<DayManager>.hasInstance && SingletonNoMono<DayManager>.Instance != null)
+                        {
+                            gs.GameInfo.LastShowDredgeLobbyDialogueDateTicks = SingletonNoMono<DayManager>.Instance.TodayDate.Ticks;
+                            gs.GameInfo.LastShowDredgeLobbyDialogueDaytime = (int)SingletonNoMono<DayManager>.Instance.CurrentTimeState;
+                        }
                     }
                     catch (Exception e)
                     {
@@ -549,17 +567,110 @@ internal static class CoopBossJungleTest
                 case 39:
                 {
                     var loader = Loader();
+                    // Dismiss any random morning NPC dialogue (e.g. Udo weekend greeting) before measuring boat movement.
+                    if (StoryCoop.InStory)
+                    {
+                        if (Singleton<DialogueManager>.hasInstance && Singleton<DialogueManager>.Instance != null &&
+                            Singleton<DialogueManager>.Instance.IsPlaying)
+                        {
+                            try { Singleton<DialogueManager>.Instance.OnSkip(); } catch { }
+                        }
+                        if (age < 25f)
+                            break;
+                    }
                     var lobbySettled = scene == "DR_Lobby" &&
-                        sceneAge > 4.0f &&
+                        sceneAge > 5.0f &&
                         (loader == null || !loader.IsChangingScene) &&
-                        Singleton<LobbyManager>.hasInstance;
+                        Singleton<LobbyManager>.hasInstance &&
+                        BoatDiver.FreeMode && BoatDiver.CanDriveBoat;
                     if (lobbySettled)
                     {
-                        Next(40, "[4/6] BOSS #1: GREAT WHITE SHARK", "Loading Boss_008_Great_White_Shark...");
+                        _p1StartPos = BoatDiver.Player1Transform.position;
+                        _p2StartPos = BoatDiver.Player2Transform.position;
+                        _p2PrevPos = _p2StartPos;
+                        _p2AccumMove = 0f;
+                        _p2MaxDist = 0f;
+                        Next(395, "[BOAT] BLUEHOLE BOAT (DR_Lobby)", "OBSERVE: P2 walking/dashing freely on boat & clamped inside deck bounds (5s)...");
                     }
                     else if (age > 45f)
                     {
-                        Plugin.Logger.LogWarning($"BossJungleTest: DR_Lobby wait timed out (scene={scene}, sceneAge={sceneAge:F1}s, changing={loader?.IsChangingScene}); attempting Boss #1 anyway");
+                        Plugin.Logger.LogWarning($"BossJungleTest: DR_Lobby wait timed out (scene={scene}, sceneAge={sceneAge:F1}s, changing={loader?.IsChangingScene}, boatFree={BoatDiver.FreeMode}, boatDrive={BoatDiver.CanDriveBoat}, reason={BoatDiver.DriveBlockReason})");
+                        if (_jungleHudOnly != null && _jungleHudOnly.Value)
+                        {
+                            Result(false, "Scenario Boat: Bluehole Boat P2", $"not ready (scene={scene}, free={BoatDiver.FreeMode}, drive={BoatDiver.CanDriveBoat}, reason={BoatDiver.DriveBlockReason})");
+                            Next(70, "DIAGNOSTIC COMPLETE", "Boat test timed out");
+                            break;
+                        }
+                        Next(40, "[4/6] BOSS #1: GREAT WHITE SHARK", "Loading Boss_008_Great_White_Shark...");
+                    }
+                    break;
+                }
+
+                case 395:
+                {
+                    if (StoryCoop.InStory)
+                    {
+                        ClearFakeInputs();
+                        if (Singleton<DialogueManager>.hasInstance && Singleton<DialogueManager>.Instance != null &&
+                            Singleton<DialogueManager>.Instance.IsPlaying)
+                        {
+                            try { Singleton<DialogueManager>.Instance.OnSkip(); } catch { }
+                        }
+                        _stageAt += Time.unscaledDeltaTime;
+                        break;
+                    }
+                    var p2Tr = BoatDiver.Player2Transform;
+                    var p1Tr = BoatDiver.Player1Transform;
+                    if (p2Tr != null)
+                    {
+                        var cur = p2Tr.position;
+                        _p2AccumMove += Vector3.Distance(cur, _p2PrevPos);
+                        _p2PrevPos = cur;
+                        _p2MaxDist = Mathf.Max(_p2MaxDist, Mathf.Abs(cur.x - _p2StartPos.x));
+                    }
+
+                    ClearFakeInputs();
+                    if (age < 2.2f)
+                    {
+                        _bannerDetail = "OBSERVE: Boat P2 walking LEFT to deck edge (clamped inside boat)...";
+                        P2Keys.Fake.Add(P2Keys.Action.Left);
+                        P2Keys.Fake.Add(P2Keys.Action.Dash);
+                    }
+                    else if (age < 4.4f)
+                    {
+                        _bannerDetail = "OBSERVE: Boat P2 dashing RIGHT across boat deck...";
+                        P2Keys.Fake.Add(P2Keys.Action.Right);
+                        P2Keys.Fake.Add(P2Keys.Action.Dash);
+                        if (age > 3.2f && age < 3.4f)
+                        {
+                            try { ScreenCapture.CaptureScreenshot(Path.Combine(Paths.BepInExRootPath, "hud_DR_Lobby.png")); } catch { }
+                        }
+                    }
+                    else
+                    {
+                        ClearFakeInputs();
+                        var p2X = p2Tr != null ? p2Tr.position.x : 999f;
+                        var p1Moved = p1Tr != null ? Vector3.Distance(p1Tr.position, _p1StartPos) : -1f;
+                        // Verify P1 moving to the extreme left deck edge never pushes P2 outside deck bounds.
+                        var p2StayedInBoundsOnP1Edge = true;
+                        if (p1Tr != null && p2Tr != null && BoatDiver.HasDeckBounds)
+                        {
+                            var savedP1 = p1Tr.position;
+                            p1Tr.position = new Vector3(BoatDiver.DeckMinX, savedP1.y, savedP1.z);
+                            BoatDiver.Tick();
+                            var xAfterEdge = p2Tr.position.x;
+                            p2StayedInBoundsOnP1Edge = xAfterEdge >= BoatDiver.DeckMinX - 0.05f && xAfterEdge <= BoatDiver.DeckMaxX + 0.05f;
+                            p1Tr.position = savedP1;
+                        }
+                        var inBounds = BoatDiver.HasDeckBounds && p2X >= BoatDiver.DeckMinX - 0.05f && p2X <= BoatDiver.DeckMaxX + 0.05f && p2StayedInBoundsOnP1Edge;
+                        var ok = BoatDiver.FreeMode && _p2AccumMove > 1.0f && p1Moved < 0.25f && inBounds;
+                        Result(ok, "Scenario Boat: Bluehole Boat P2 (DR_Lobby)",
+                            $"free={BoatDiver.FreeMode} p2Moved={_p2AccumMove:F2}m maxDisp={_p2MaxDist:F2}m p1Moved={p1Moved:F2}m inBounds={inBounds} (x={p2X:F2} in [{BoatDiver.DeckMinX:F2}..{BoatDiver.DeckMaxX:F2}], p1EdgeSafe={p2StayedInBoundsOnP1Edge})");
+                        if (_jungleHudOnly != null && _jungleHudOnly.Value)
+                        {
+                            Next(70, "DIAGNOSTIC COMPLETE", $"Verdict: {_pass} PASS, {_fail} FAIL");
+                            break;
+                        }
                         Next(40, "[4/6] BOSS #1: GREAT WHITE SHARK", "Loading Boss_008_Great_White_Shark...");
                     }
                     break;
@@ -1008,6 +1119,54 @@ internal static class CoopBossJungleTest
         else if (dir.x < -0.35f) P2Keys.Fake.Add(P2Keys.Action.Left);
         if (dir.y > 0.35f) P2Keys.Fake.Add(P2Keys.Action.Up);
         else if (dir.y < -0.35f) P2Keys.Fake.Add(P2Keys.Action.Down);
+    }
+
+    private static bool VerifyP1CameraIsolatedFromP2(PlayerCharacter p1, PlayerCharacter p2, out string detail)
+    {
+        detail = "camIso=skip";
+        if (p1 == null || p2 == null || !SplitScreenCamera.Active || !Singleton<global::CameraManager>.hasInstance)
+            return false;
+        var camMgr = Singleton<global::CameraManager>.Instance;
+        if (camMgr == null)
+            return false;
+        GameObject farTarget = null;
+        var savedP2Pos = p2.transform.position;
+        try
+        {
+            // Place P2 20m away from P1 and simulate P2 harpoon fish-hook AddSecondTarget,
+            // StartDummyCameraTarget, and P2 aim/fight Zoom calls.
+            var farPos = p1.transform.position + new Vector3(20f, 0f, 0f);
+            p2.transform.position = farPos;
+            farTarget = new GameObject("CoopTestP2FarFish");
+            farTarget.transform.position = farPos + new Vector3(2f, 0f, 0f);
+
+            var secBefore = camMgr.SecondTargetTransform;
+            var zoomBefore = camMgr.isZoom;
+            camMgr.AddSecondTarget(farTarget.transform);
+            var secBlocked = camMgr.SecondTargetTransform == secBefore;
+
+            camMgr.StartDummyCameraTarget(farPos);
+            var dummyBlocked = !camMgr.m_IsDummyTarget;
+
+            p2.StartActionAimZoom();
+            p2.AimZoomAndDampingTime();
+            p2.FightZoomAndDampingTime();
+            var zoomBlocked = camMgr.isZoom == zoomBefore;
+
+            detail = $"camIso(sec={secBlocked},dummy={dummyBlocked},zoom={zoomBlocked})";
+            return secBlocked && dummyBlocked && zoomBlocked;
+        }
+        catch (Exception e)
+        {
+            detail = $"camIso=err({e.Message})";
+            return false;
+        }
+        finally
+        {
+            p2.transform.position = savedP2Pos;
+            if (farTarget != null)
+                try { Object.Destroy(farTarget); } catch { }
+        }
     }
 
     private static bool CheckRectOnRight(RectTransform rt, out float minX, out float maxX)
