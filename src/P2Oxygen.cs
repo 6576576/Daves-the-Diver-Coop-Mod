@@ -248,6 +248,8 @@ internal static class P2Oxygen
 
     internal static GameObject Panel => _panel;
 
+    internal static void ResetEnding() => _ending = false;
+
     internal static void Destroy()
     {
         _lastGauge = -1f;

@@ -7,7 +7,7 @@ using UnityEngine;
 
 namespace DaveTheDiverCoop;
 
-[BepInPlugin("dev.davethedivercoop.local", "Dave the Diver Local Coop", "0.3.4")]
+[BepInPlugin("dev.davethedivercoop.local", "Dave the Diver Local Coop", "0.4.0")]
 public sealed class Plugin : BaseUnityPlugin
 {
     internal static new ManualLogSource Logger;
@@ -27,6 +27,7 @@ public sealed class Plugin : BaseUnityPlugin
         P2HarpoonFocus.Bind(Config);
         CoopTest.Bind(Config);
         CoopExtendedTests.Bind(Config);
+        CoopBossJungleTest.Bind(Config);
         KeyboardFilter.SelfTest();
         // Patch class by class so one failure (e.g. a generic input method the
         // runtime cannot hook) does not stop the others.
@@ -104,6 +105,7 @@ public sealed class CoopBehaviour : MonoBehaviour
         try { P1AimFix.Tick(); } catch { }
         SushiCoop.Tick();
         FarmCoop.Tick();
+        JungleCoop.Tick();
         BoatDiver.Tick();
         ReloadWithoutP2.Tick();
         TitleLogo.Tick();
@@ -116,6 +118,7 @@ public sealed class CoopBehaviour : MonoBehaviour
         try { P2Grab.Tick(); } catch (System.Exception e) { Plugin.Logger.LogWarning($"P2 grab: {e.Message}"); P2Grab.Clear(); }
         CoopTest.Tick();
         CoopExtendedTests.Tick();
+        CoopBossJungleTest.Tick();
         DiveEntryRecorder.Tick();
         if (Edge(0x7B, ref _f12WasDown))
             HudDump.Dump("F12 pressed");
@@ -173,6 +176,7 @@ public sealed class CoopBehaviour : MonoBehaviour
         P2PauseGear.LateTick();
         P2Loadout.LateTick();
         try { P2Grab.LateTick(); } catch { }
+        JungleCoop.LateTick();
         BoatDiver.LateTick();
         SecondDiver.SyncWeaponVisuals();
         CoopCamera.Drive();
@@ -282,9 +286,11 @@ public sealed class CoopBehaviour : MonoBehaviour
         SplitScreenCamera.DrawDivider();
         P2HarpoonFocus.Draw();
         CoopOverlay.Draw();
+        JungleCoop.Draw();
         P2Grab.Draw();
         SushiParallelQTE.Draw();
         CoopTest.Draw();
+        CoopBossJungleTest.Draw();
         ReloadWithoutP2.Draw();
     }
 }

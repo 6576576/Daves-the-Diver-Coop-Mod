@@ -28,7 +28,7 @@ internal static class BoatDiver
                 Remove("scene changed");
                 _source = null;
             }
-            var wanted = P2Keys.Joined && SecondDiver.Player2 == null && !SushiCoop.InRestaurant && !FarmCoop.InFarm;
+            var wanted = P2Keys.Joined && SecondDiver.Player2 == null && !SushiCoop.InRestaurant && !FarmCoop.InFarm && !JungleCoop.InJungleSurface && !JungleCoop.InJungleSushi;
             if (!wanted)
             {
                 Remove(P2Keys.Joined ? "not a boat scene" : "player 2 left");

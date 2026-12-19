@@ -163,7 +163,8 @@ internal static class SplitScreenCamera
             return true;
         try
         {
-            if (camMgr.m_CinemachineBrain != null && camMgr.IsCinemachineBrainOn)
+            if (camMgr.m_CinemachineBrain != null && camMgr.IsCinemachineBrainOn &&
+                camMgr.m_CinemachineBrain.ActiveVirtualCamera != null)
                 return true;
         }
         catch { }
