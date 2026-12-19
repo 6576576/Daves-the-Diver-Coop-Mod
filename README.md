@@ -1,85 +1,84 @@
-# Daves the Divers: local co-op for Dave the Diver
+# Daves the Divers: Local Co-op for Dave the Diver (`mono-port`, v0.4.1)
 
-A BepInEx mod that adds a **second, purple Dave** to *Dave the Diver* for same-screen co-op on one PC. Player 1 plays as usual. Player 2 plays on an Xbox controller.
+A BepInEx 5 mod that adds a **second, purple Dave** to *Dave the Diver* for local co-op on one PC — with **split-screen dual cameras**, **native Xbox / PS5 DualSense / Nintendo Switch Pro controller support**, **Bluehole + Jungle DLC** (surface, evening grill, and underwater lake), **Boss fights**, **Farm**, **Story cutscenes**, and **Sushi Bar parallel mini-games**.
 
-> **Status: work in progress, pre-release.** Diving together works and the sushi bar is partly co-op. Expect rough edges: see [What works](#what-works) and [docs/DEV_NOTES.md](docs/DEV_NOTES.md). Back up your save before trying it.
+> **Build target**: Steam **Mono** build (`buildid 27054572+`, Unity `6000.0.83`, **BepInEx 5.4.23.x x64**).  
+> The older IL2CPP / BepInEx 6 build is preserved on the `main` branch.  
+> Always back up your save before trying a mod.
 
-This is a separate, new mod. It is not part of the networked [Coop-Divers](https://github.com/S1ii/Coop-Divers) project, though that project is what got this one started.
+This fork builds on [masonan777/Daves-the-Diver-Coop-Mod](https://github.com/masonan777/Daves-the-Diver-Coop-Mod) (MIT).
 
-## What works
+## What works (verified on Steam Mono build 27054572)
 
-**Dives**
-- Player 2 dives in with player 1 and swims, dashes, harpoons, uses the knife, guns and helper items.
-- Player 2 has their own oxygen tank and HUD (purple), weapon/item panel (bottom-left) and starting loadout. The cargo weight is shared. If either diver runs out of oxygen, the dive ends.
-- The camera follows the midpoint between the two divers and keeps player 2 in view.
-- Shark grabs: player 2 gets their own struggle bar (mash A / B to break free). Still being tested.
-- Both divers can aim and fire the harpoon at the same time.
-- Camera spots: player 2 can start the photo mini-game too *(new, untested)*.
-- On the boat, player 2 is shown standing next to Dave.
+**Underwater Dives & Split-Screen**
+- **Split-screen dual cameras (`F1` to toggle)**: P1 on the left half, P2 on the right half, with full-screen URP UI compositing, independent LOD / fish spawning, independent headlights/fog, and automatic yield during cutscenes and menus.
+- **Full 2-player dive gameplay**: P2 swims, dashes, uses harpoon, knife, guns, and helper items with their own purple oxygen/shield/depth HUD (bottom-right) and equipment bar (top-right). Cargo weight is shared; if either diver runs out of O2, the dive ends.
+- **Isolated bullet-time / aim focus**: P1's harpoon/gun aim uses a local slow-mo bubble instead of slowing global `Time.timeScale` for P2; P2 gets their own local slow-mo bubble + subtle aim assist (`[Player2Focus]`).
+- **Shark grabs & Sawtooth sharks**: Sawtooth shark (`QTEAble`) and regular shark grabs work independently for both P1 and P2 without locking the other player, bleeding grab animations onto P2, teleporting clinging mobs from P2 to P1, or looping P2's hurt animation.
+- **Flash isolation**: P1 taking damage no longer flashes P2 red.
 
-**Sushi bar (night)**
-- Player 2 walks the restaurant as a second Dave: serve, clean (alternate LT / RT), throw away, talk, and play the drink/wasabi mini-games.
-- While one player is in a mini-game, the other keeps working. *(Player 1's side of this is new and still being tested.)*
+**Jungle DLC Co-op**
+- **Above-water Jungle surface** (`DR_Jungle_Lobby`, `DR_Jungle_Beach`, `DR_Jungle_RPG_*`): independently driven purple Spine P2 with walk, sprint, kickboard toggle, interactions, building interior sync, and floating `P2` badge.
+- **Jungle evening grill / sushi bar** (`DR_Jungle_SushiBar`): purple P2 walks, dashes, whacks monkeys, fans the grill, and picks up / serves orders without disrupting P1's prompts.
+- **Jungle underwater lake** (`DR_Jungle_Lake`, `DR_Jungle_Lake_Mahoni`): split-screen dive, properly docked P2 O2 + Jungle Hazard Shield + equipment HUD, isolated `InGameMetaGunSystem`, synced Hazard Shield & Sunang Emitter, and Mahoni net redirect to P2.
 
-**Not yet tested**
-- Anything outside dives and the sushi bar (farm, other side activities, boss fights) is untested.
-- Only one mini-game / conversation screen can be open at a time.
+**Boss Fights, Farm, Story & Sushi Bar**
+- **Boss fights** (`BossCoop.cs`): SA bosses (verified live on Great White Shark, Mantis Shrimp, Helicoprion) and legacy boss detection — aggro retargets to the nearest alive diver, boss invincibility flags sync to P2, cutscene camera handoff, Wolffish/Mantis Shrimp/Snapping Turtle/Sulong QTE fixes, and in-place retry sync.
+- **Farm** (`FarmCoop.cs`): second purple Dave walks, dashes, waters, sows, fertilizes, harvests, weeds, refills water, and tends chickens alongside P1.
+- **Story / cutscenes** (`StoryCoop.cs`): yields camera cleanly, protects P2 from O2 drain & damage, and brings P2 back beside P1 after cutscene teleports.
+- **Sushi Bar (night) + Simultaneous Mini-Games** (`SushiCoop.cs`, `SushiParallelQTE.cs`): both players serve/clean/talk simultaneously, and if one player is already in a mini-game or dialogue, the other player's drink/wasabi mini-game opens in an independent side-by-side HUD instead of blocking.
+
+**Controllers (Zero Leak to P1)**
+- **Xbox / XInput**, **PS5 DualSense** (USB/BT native HID), and **Nintendo Switch Pro** (USB/BT native HID, optional Nintendo A/B/X/Y mapping via `[Player2] SwitchProNintendoFaceButtons`).
+- Join/leave anytime with **`F9`** or **`LB + RB` / `L1 + R1` / `L + R`** on P2's controller.
+
+**Known Untested / Remaining Gaps**
+- Jungle DLC bosses (201–204) in-level combat, Jungle RPG dungeons (`DR_Jungle_RPG_*`), legacy boss active encounters (`Boss_000`–`Boss_002` on saves where those bosses are not yet cleared), and boss-death in-place retry flow have not been end-to-end automated yet.
+- Physical USB/Bluetooth PS5 DualSense and Switch Pro hardware was verified via Unity InputSystem's native HID device/event pipeline (not physical hardware on the test machine).
 
 ## Install
 
-1. Install **BepInEx 6 (Unity IL2CPP, Windows x64)**, version `6.0.0-be.788` (from [builds.bepinex.dev](https://builds.bepinex.dev/projects/bepinex_be)). Unzip it into the game folder, then start the game once and close it, so BepInEx generates its `BepInEx\interop` files. The first start takes a while.
-2. Put `DaveTheDiverLocalCoop.dll` in `Dave the Diver\BepInEx\plugins\DaveTheDiverLocalCoop\`. You can build it yourself (below), or take it from a release if one is posted.
-3. Start the game and load a save. Press **F9**, or **LB + RB** on a controller, to add or remove player 2.
+1. Install **BepInEx 5 (Windows x64, Mono)**, e.g. `5.4.23.6` from [BepInEx releases](https://github.com/BepInEx/BepInEx/releases), into your *Dave the Diver* game folder. Run the game once so BepInEx initializes.
+2. Put `DaveTheDiverLocalCoop.dll` in `<Dave the Diver>\BepInEx\plugins\DaveTheDiverLocalCoop\`.
+3. Start the game and load a save. Press **`F9`**, or **`LB + RB` / `L1 + R1` / `L + R`** on P2's controller, to join or leave. Press **`F1`** in a dive to toggle split-screen / shared camera.
 
-Settings are in `BepInEx\config\dev.davethedivercoop.local.cfg`, which is created on the first run. That includes player 2's keys, the controller choice and the grab block list.
+Settings are generated on first run in `BepInEx\config\dev.davethedivercoop.local.cfg`.
 
-## Controls (player 2, defaults)
+## Controls (Player 2, Defaults)
 
-Definitely use 2 xbox controllers. The keyboard/controller combo is not the best way to play this mod.
+| Action | Keyboard | Xbox | PS5 DualSense | Switch Pro (Nintendo layout) |
+|---|---|---|---|---|
+| Move / Swim | Arrow keys | Left stick | Left stick | Left stick |
+| Aim | — | Right stick | Right stick | Right stick |
+| Interact / Pick up | Right Shift | X | Square | X |
+| OK / Hold to aim | Enter | A | Cross | A |
+| Back / Knife | Backspace | B | Circle | B |
+| Fire harpoon / gun | Slash / Right Alt | RT | R2 | ZR |
+| Long dash / Short dash | Period / Comma | LT / L3 | L2 / L3 | ZL / L3 |
+| Use item / Switch item / Switch weapon | U / I / O | Y / LB / RB | Triangle / L1 / R1 | Y / L / R |
 
-| Action | Keyboard | Xbox controller |
-|---|---|---|
-| Swim | Arrow keys | Left stick |
-| Interact / pick up | Right Shift | X |
-| OK / hold to aim | Enter | A |
-| Back / knife | Backspace | B |
-| Fire harpoon | Slash or Right Alt | RT |
-| Long dash / short dash | Period / Comma | LT / left stick click |
-| Use item / switch item / switch weapon | U / I / O | Y / LB / RB |
-
-With only one controller plugged in, it belongs to player 2 and player 1 plays on keyboard and mouse. You can change this with `[Player2] Player1UsesKeyboard`.
-
-Other keys:
-- In the pause menu, **RB / E** switches the Equipment box between the two divers.
-- To drop player 2 and reload the last save, hold **Delete** (or **View**) for 2 seconds in the pause menu. Use this if co-op gets stuck.
+Other shortcuts:
+- **`F1`**: Toggle split-screen dual cameras during dives.
+- **`F9`** (or `LB+RB` / `L1+R1` / `L+R`): Add / remove Player 2.
+- **Pause menu `RB` / `E`**: Switch Equipment view between P1 and P2.
+- **Pause menu hold `Delete` / `View` (2s)**: Drop P2 and reload last save if stuck.
+- **`Shift + F5`**: Run the live observable 6-scenario Boss & Jungle regression suite.
 
 ## Build
 
-You need the .NET 6 SDK, plus BepInEx installed in the game as above, because the build references the game's generated `BepInEx\interop` DLLs.
+Requires **.NET 8 SDK** (targets `netstandard2.1` and publicizes the game's Mono assemblies via `BepInEx.AssemblyPublicizer.MSBuild`) and **BepInEx 5** installed in the game folder:
 
-```
+```powershell
 dotnet build -c Release -p:GameInstallPath="<your Steam library>\steamapps\common\Dave the Diver"
 ```
 
-`GameInstallPath` defaults to the standard Steam folder. The build copies the DLL into the game's `BepInEx\plugins` folder; turn that off with `-p:DeployPlugin=false`. `watch-build.bat` rebuilds automatically whenever a source file changes, waiting until the game is closed before installing.
+Pass `-p:DeployPlugin=false` if you don't want MSBuild to copy the built DLL into the game folder automatically.
 
-## How it works (for modders)
+## Automated Regression Suites
 
-The game is Unity IL2CPP, and nearly all of its code assumes there is exactly one player. The mod's main technique is **"player 2's turn"**:
-
-- **The clone.** Player 2 is a runtime copy of player 1's `PlayerCharacter`. `CloneRepair.cs` refills the references Unity doesn't copy. Separate files then give the clone its own copies of state the game shares (input callbacks, effect handlers, ability callbacks, oxygen).
-- **Swapping "the player".** When the game would run code for player 2, the mod briefly points the game's single "the player" field (`InGameManager.playerCharacter`) at player 2, runs the game's own method, then switches back (`SecondDiver.BeginPlayer2Turn`). Bites, grabs, the mash bar and helper items all reuse the game's code this way.
-- **Input.** Player 2's keys and controller are read straight from Windows (`GetAsyncKeyState` / XInput), so they never reach the game's input meant for player 1. Then:
-  - `P2Dispatch` feeds those keys into the game's own `OnDirectHandler`.
-  - `KeyboardFilter` gives the game a virtual keyboard that carries only player 1's keys.
-  - `P2VirtualPad` gives the game a virtual gamepad when a keyboard-only player 2 needs to play a mini-game.
-- **When the game's sequence can't work for player 2,** the mod runs its own version and calls the game's pieces from it. Examples are the shark grab struggle (`P2Grab.cs`) and sushi-bar cleaning.
-- **Testing.** `CoopTest.cs` is an in-game test bot that spawns sharks, records what happens and writes `BepInEx\coop_tests.log`. It also runs a mutation pass with the fixes turned off, which must fail; that proves the tests actually catch the bugs. Turn it on with `[Test] AutoRun = true`.
-
-[docs/DEV_NOTES.md](docs/DEV_NOTES.md) has the current bug list and findings, and explains how the game was decompiled with Cpp2IL to read method bodies. `tools/annotate_isil.py` turns Cpp2IL's ISIL dump into something readable.
-
-Most files start with a short comment explaining which problem they solve, so reading `src/` file by file is a good way to learn the tricks.
+- `[Test] AutoRun = true`: Dive grab suite (8/8 PASS + mutation pass) + extended 20-check suite (flash isolation, split-screen, P2 harpoon focus, P1 bullet-time isolation, P1 grab ownership, P2 hurt-loop recovery, PS5/Switch Pro HID interception, Farm, Sushi parallel QTE, Story guard).
+- `[Test] RunBossJungleSuite = true` (or `Shift + F5`): Live observable 6-scenario suite covering Jungle Surface (`DR_Jungle_Lobby`), Jungle Night Grill (`DR_Jungle_SushiBar`), Jungle Underwater Lake (`DR_Jungle_Lake` + split-screen + P2 HUD screen-bounds assertions), Great White Shark, Mantis Shrimp, and Helicoprion (6/6 PASS).
 
 ## License
 
-MIT; see [LICENSE](LICENSE). *Dave the Diver* belongs to MINTROCKET / NEXON. This repo contains no game code or assets: decompiled output stays on your own machine.
+MIT; see [LICENSE](LICENSE). *Dave the Diver* belongs to MINTROCKET / NEXON. This repository contains no game code or assets.
