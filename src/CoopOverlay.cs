@@ -59,13 +59,13 @@ internal static class CoopOverlay
         }
         if (!P2Keys.Joined)
         {
-            text.Append("<color=#C79BFF><b>Player 2</b></color>: press ").Append(P2Keys.JoinKeyName).Append(" or LB + RB on a controller to join");
+            text.Append("<color=#C79BFF><b>Player 2</b></color>: press ").Append(P2Keys.JoinKeyName).Append(" or LB+RB / L1+R1 / L+R on a controller to join");
         }
         else
         {
             text.Append("<color=#C79BFF><b>Player 2</b></color> - ").Append(SecondDiver.Status)
                 .Append("  (").Append(P2Keys.JoinKeyName).Append(" to leave)\n");
-            text.Append(P2Pad.Connected ? $"Controller {P2Pad.Slot + 1} connected\n" : "Controller: press LB + RB together on it to claim\n");
+            text.Append(P2Pad.Connected ? $"{P2Pad.ControllerLabel} connected\n" : "Controller: press LB+RB / L1+R1 / L+R to claim\n");
             text.Append("F2: hide this panel\n");
             text.Append("F1: toggle split-screen / shared camera\n");
             foreach (var (_, keys, label) in P2Keys.Bindings)

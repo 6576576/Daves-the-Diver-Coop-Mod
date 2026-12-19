@@ -32,6 +32,12 @@ internal static class P2VirtualPad
 
     internal static bool Active => _pad != null;
 
+    internal static bool IsVirtualDevice(InputDevice device) =>
+        device != null &&
+        ((_pad != null && device.deviceId == _pad.deviceId) ||
+         string.Equals(device.name, "Coop P2 Keyboard Pad", StringComparison.Ordinal) ||
+         string.Equals(device.displayName, "Coop P2 Keyboard Pad", StringComparison.Ordinal));
+
     internal static void Begin(string why)
     {
         if (_pad != null)
