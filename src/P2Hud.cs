@@ -330,7 +330,11 @@ internal static class P2HudHide
     private static bool Prefix(ActionSwitchUI __instance)
     {
         if (!P2Hud.IsOriginal(__instance)) return true;
-        P2Hud.Copy.HideActionSwitch();
+        var p1 = SecondDiver.Player1;
+        var p1InQte = !SecondDiver.InPlayer2Turn && !P2Grab.Held
+            && p1 != null && (p1.IsBattleQTEState || p1.qteReferCount > 0);
+        if (!p1InQte)
+            P2Hud.Copy.HideActionSwitch();
         return !SecondDiver.InPlayer2Turn;
     }
 }
@@ -341,7 +345,11 @@ internal static class P2HudShowAll
     private static bool Prefix(ActionSwitchUI __instance, bool __0)
     {
         if (!P2Hud.IsOriginal(__instance)) return true;
-        P2Hud.Copy.ShowGroupAll(__0);
+        var p1 = SecondDiver.Player1;
+        var p1InQte = !__0 && !SecondDiver.InPlayer2Turn && !P2Grab.Held
+            && p1 != null && (p1.IsBattleQTEState || p1.qteReferCount > 0);
+        if (!p1InQte)
+            P2Hud.Copy.ShowGroupAll(__0);
         return !SecondDiver.InPlayer2Turn;
     }
 }

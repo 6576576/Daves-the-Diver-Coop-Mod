@@ -102,10 +102,10 @@ internal static class GrabAttachQte
     {
         __state = false;
         var hold = __instance.GetComponent<BiteHoldSkillRunner>() ?? __instance.GetComponentInParent<BiteHoldSkillRunner>();
-        if (NoSharkGrab.Skip("attach struggle", NoSharkGrab.FishName(__instance),
-                GrabRedirect.HoldTargetsPlayer2(hold) || NoSharkGrab.CloserToPlayer2(__instance), __instance))
+        var onP2 = !NoSharkGrab.IsHoldingP1(__instance) && (GrabRedirect.HoldTargetsPlayer2(hold) || NoSharkGrab.CloserToPlayer2(__instance));
+        if (NoSharkGrab.Skip("attach struggle", NoSharkGrab.FishName(__instance), onP2, __instance))
             return false;
-        __state = GrabRedirect.Begin(GrabRedirect.HoldTargetsPlayer2(hold), "struggle start");
+        __state = GrabRedirect.Begin(!NoSharkGrab.IsHoldingP1(__instance) && GrabRedirect.HoldTargetsPlayer2(hold), "struggle start");
         return true;
     }
     private static void Postfix(bool __state) => GrabRedirect.End(__state);
@@ -119,6 +119,7 @@ internal static class GrabAttach
 {
     private static Transform _p2AttachedTo;
     private static bool _p1Attached, _redirecting;
+    internal static bool P1Attached => _p1Attached;
     internal static bool AnyoneHeld => _p1Attached || _p2AttachedTo != null;
     private static float _p2AttachedAt;
     private static int _logs, _fishLogs;
@@ -390,8 +391,9 @@ internal static class GrabAttach
         var p2 = SecondDiver.Player2;
         try
         {
-            var onP2 = p2 != null && who != null && who.Ptr() == p2.Ptr();
-            if (!onP2 && p1 != null && p2 != null && point != null)
+            var holdingP1 = point != null && NoSharkGrab.IsHoldingP1(point);
+            var onP2 = !holdingP1 && p2 != null && who != null && who.Ptr() == p2.Ptr();
+            if (!holdingP1 && !onP2 && p1 != null && p2 != null && point != null)
                 onP2 = Vector2.Distance(point.position, p2.transform.position) < Vector2.Distance(point.position, p1.transform.position);
             if (NoSharkGrab.Skip("attach to mouth", NoSharkGrab.FishName(point), onP2, point))
             {
@@ -413,14 +415,17 @@ internal static class GrabAttach
                 Plugin.Logger.LogInfo(
                     $"Grab attach: {(isP1 ? "player 1" : "player 2")} to {Describe(point)} type={a4} p2Turn={SecondDiver.InPlayer2Turn} " +
                     $"distance to P1={d1:F2} P2={d2:F2} fishAfterP2={MarkedOnP2(point)}");
-            var marked = MarkedOnP2(point);
-            if (!isP1 || p2 == null || SecondDiver.InPlayer2Turn || d2 < 0f || d1 < 0f || (d2 >= d1 && !marked))
+            var holdingP1Now = point != null && NoSharkGrab.IsHoldingP1(point);
+            var marked = !holdingP1Now && MarkedOnP2(point);
+            if (!isP1 || holdingP1Now || p2 == null || SecondDiver.InPlayer2Turn || d2 < 0f || d1 < 0f || (d2 >= d1 && !marked))
             {
                 Focus(who, 30f);
                 if (isP1)
                 {
                     _p1Attached = true;
                     _p1AttachedTo = point;
+                    if (point != null)
+                        NoSharkGrab.MarkHoldingP1(point);
                     try { _p1Grabber = point.GetComponentInParent<DR.AI.FishAISystem>(true)?.transform ?? point.root; }
                     catch { _p1Grabber = point; }
                     _p1DetachedAt = -1f;

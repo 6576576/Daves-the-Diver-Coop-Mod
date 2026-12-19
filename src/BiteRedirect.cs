@@ -73,12 +73,37 @@ internal static class BiteRedirect
 [HarmonyPatch(typeof(DR.AI.Biteable), nameof(DR.AI.Biteable.OnTriggerEnter2D))]
 internal static class BiteTrigger
 {
-    private static void Prefix(DR.AI.Biteable __instance, Collider2D __0, ref bool __state)
+    private static bool Prefix(DR.AI.Biteable __instance, Collider2D __0, ref bool __state)
     {
+        __state = false;
+        var p2 = SecondDiver.Player2;
+        if (p2 != null && __0 != null && __0.transform.IsChildOf(p2.transform) && NoSharkGrab.IsHoldingP1(__instance))
+            return false;
         BiteRedirect.Mark(__instance, __0);
         __state = BiteRedirect.Begin(__instance);
+        return true;
     }
-    private static void Postfix(bool __state) => BiteRedirect.End(__state);
+
+    private static void Postfix(DR.AI.Biteable __instance, bool __state)
+    {
+        var p1 = SecondDiver.Player1;
+        var p2 = SecondDiver.Player2;
+        BiteRedirect.End(__state);
+        if (__state)
+        {
+            // If Biteable.OnTriggerEnter2D returned early (cooldown / RateToByte)
+            // without actually starting a bite on P2, clear the mark right away
+            // so it never stays stale and hijacks a future P1 grab.
+            var startedOnP2 = P2Grab.HoldsBy(__instance) || (p2 != null && p2.IsBattleQTEState);
+            if (!startedOnP2)
+                BiteRedirect.Unmark(__instance);
+        }
+        else if (p1 != null && p1.IsBattleQTEState && !P2Grab.HoldsBy(__instance))
+        {
+            NoSharkGrab.MarkHoldingP1(__instance);
+            BiteRedirect.Unmark(__instance);
+        }
+    }
 }
 
 [HarmonyPatch(typeof(DR.AI.Biteable), nameof(DR.AI.Biteable.Update))]
@@ -131,6 +156,7 @@ internal static class BiteFailEnd
     {
         BiteRedirect.End(__state);
         BiteRedirect.Unmark(__instance);
+        NoSharkGrab.ClearHoldingP1(__instance);
     }
 }
 
@@ -142,6 +168,7 @@ internal static class BiteSkillEnd
     {
         BiteRedirect.End(__state);
         BiteRedirect.Unmark(__instance);
+        NoSharkGrab.ClearHoldingP1(__instance);
     }
 }
 

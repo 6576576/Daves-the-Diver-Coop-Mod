@@ -19,6 +19,80 @@ internal static class NoSharkGrab
     private static ConfigEntry<string> _blockList;
     private static int _logs;
 
+    // Authoritative ownership: creatures currently holding Player 1.
+    // Keyed by root FishAISystem (or root Transform) pointer so mid-grab events
+    // (DoDamageEvent, OpenQTEUI, PlayDaveAnimation, follow-up AttachTransform)
+    // never get hijacked onto Player 2 if P2 swims near or shoots the shark.
+    private static readonly System.Collections.Generic.Dictionary<IntPtr, (Component fish, float until)> _holdingP1 = new();
+
+    private static Component RootFish(Component c)
+    {
+        if (c == null)
+            return null;
+        try
+        {
+            var fish = c.GetComponentInParent<DR.AI.FishAISystem>(true);
+            if (fish != null)
+                return fish;
+            var root = c.transform.root;
+            if (root != null)
+            {
+                fish = root.GetComponentInChildren<DR.AI.FishAISystem>(true);
+                return fish != null ? (Component)fish : root;
+            }
+        }
+        catch { }
+        return c;
+    }
+
+    internal static void MarkHoldingP1(Component source)
+    {
+        var root = RootFish(source);
+        if (root == null)
+            return;
+        _holdingP1[root.Ptr()] = (root, Time.time + 15f);
+        // Clear any stale P2 target markers on the same creature.
+        try
+        {
+            var bite = root.GetComponentInChildren<DR.AI.Biteable>(true);
+            if (bite != null) BiteRedirect.Unmark(bite);
+            QteRedirect.Clear(root);
+        }
+        catch { }
+    }
+
+    internal static void ClearHoldingP1(Component source)
+    {
+        var root = RootFish(source);
+        if (root != null)
+            _holdingP1.Remove(root.Ptr());
+    }
+
+    internal static void ClearAllP1Holds() => _holdingP1.Clear();
+
+    internal static bool IsHoldingP1(Component source)
+    {
+        if (source == null || _holdingP1.Count == 0)
+            return false;
+        var root = RootFish(source);
+        if (root == null)
+            return false;
+        var ptr = root.Ptr();
+        if (!_holdingP1.TryGetValue(ptr, out var entry))
+            return false;
+        if (Time.time > entry.until || entry.fish == null || !entry.fish.gameObject.activeInHierarchy)
+        {
+            _holdingP1.Remove(ptr);
+            return false;
+        }
+        if (entry.fish is DR.AI.FishAISystem ai && ai.IsDead())
+        {
+            _holdingP1.Remove(ptr);
+            return false;
+        }
+        return true;
+    }
+
     internal static void Bind(ConfigFile config)
     {
         _enabled = config.Bind("Coop", "DisableSharkGrabs", true,
@@ -49,6 +123,10 @@ internal static class NoSharkGrab
             return false;
         }
         var blocked = Blocked(fish);
+        // A creature currently holding player 1 must keep its mid-grab steps on
+        // player 1 even if player 2 swims closer or shoots the creature.
+        if (onPlayer2 && !blocked && source != null && IsHoldingP1(source))
+            onPlayer2 = false;
         // A creature already holding player 2 (mod grab) must not grab player 1
         // as well (tiger shark had both divers in its mouth).
         var busy = !onPlayer2 && !blocked && source != null && P2Grab.HoldsBy(source);
@@ -56,6 +134,8 @@ internal static class NoSharkGrab
         CoopTest.Record($"grab step '{what}' by {fish ?? "?"}: {(blocked || onPlayer2 ? "skipped" : "allowed")} (aimed at {(onPlayer2 ? "P2" : "P1")}{(busy ? ", already holding P2" : blocked ? ", block list" : "")})");
         if (!blocked && !onPlayer2)
         {
+            if (source != null)
+                MarkHoldingP1(source);
             if (_logs++ < 40)
                 Plugin.Logger.LogInfo($"Grab allowed on player 1: {what} by {fish ?? "?"}");
             return false;
@@ -159,6 +239,8 @@ internal static class NoSharkGrab
             var owner = runner?.skillManager?.GetOwner;
             if (owner == null)
                 return (null, false);
+            if (IsHoldingP1(owner))
+                return (FishName(owner), false);
             if (!start && _decided.TryGetValue(owner.Ptr(), out var known) && known.until >= Time.time)
                 return (FishName(owner), known.onP2);
             var onP2 = CloserToPlayer2(owner);

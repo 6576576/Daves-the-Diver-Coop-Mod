@@ -81,11 +81,13 @@ internal static class CoopExtendedTests
         {
             switch (_stage)
             {
-                // Stage 0: Dive-scene checks — Bug 3.2 (flash), Split-Screen Dual Cameras, P2 Harpoon Focus, PS5/Switch Pro HID
+                // Stage 0: Dive-scene checks — Bug 3.2 (flash), Split-Screen Dual Cameras, P2/P1 Harpoon Focus, PS5/Switch Pro HID, SMB/Grab/Hurt fixes
                 case 0:
                     RunFlashIsolationTest();
                     SplitScreenCamera.RunAutomatedTest(Result);
                     P2HarpoonFocus.RunAutomatedTest(Result);
+                    P2HarpoonFocus.RunP1BulletTimeIsolationTest(Result);
+                    SecondDiver.RunBug2And3Tests(Result);
                     P2Pad.RunAutomatedTest(Result);
                     Next(1);
                     break;

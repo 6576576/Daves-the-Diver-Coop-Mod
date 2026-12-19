@@ -92,6 +92,23 @@ internal static class SplitScreenCamera
     private static bool? _p2HeadLightState;
     private static bool _toggleWasDown;
     private static bool _rpSubscribed;
+    private static float _p2BaseFov = 60f;
+    private static float _p2BaseOrthoSize = 5f;
+    private static float _p2BaseZOffset = -10f;
+    private static Quaternion _p2BaseRotation = Quaternion.identity;
+    private static SpriteRenderer _hidFocusLayerRenderer;
+    private static readonly HashSet<GlobalSpeedLinePlayer> _activeSpeedLines = new();
+    private static readonly List<SCPE.SpeedLines> _suppressedSpeedLines = new();
+
+    internal static void RegisterSpeedLines(GlobalSpeedLinePlayer player, bool playing)
+    {
+        if (player == null)
+            return;
+        if (playing)
+            _activeSpeedLines.Add(player);
+        else
+            _activeSpeedLines.Remove(player);
+    }
 
     internal static void Bind(ConfigFile config)
     {
@@ -198,6 +215,10 @@ internal static class SplitScreenCamera
         _lastScaledP1Fov = p1Cam.fieldOfView;
         _p1UnscaledOrthoSize = p1Cam.orthographicSize;
         _lastScaledP1OrthoSize = p1Cam.orthographicSize;
+        _p2BaseFov = camMgr.originalFieldOfView > 1f ? camMgr.originalFieldOfView : p1Cam.fieldOfView;
+        _p2BaseOrthoSize = p1Cam.orthographicSize;
+        _p2BaseZOffset = ComputeZOffset(p1, p1Cam, camMgr);
+        _p2BaseRotation = p1Cam.transform.rotation;
 
         // Create P2 camera (strictly Untagged so Camera.main stays P1).
         if (_p2CamGo != null)
@@ -251,10 +272,11 @@ internal static class SplitScreenCamera
         // Disable single-camera world/shadow culling volumes so P2's area stays rendered.
         DisableSingleCamCullers();
 
-        // Subscribe per-camera URP callback.
+        // Subscribe per-camera URP callbacks.
         if (!_rpSubscribed)
         {
             RenderPipelineManager.beginCameraRendering += OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering += OnEndCameraRendering;
             _rpSubscribed = true;
         }
 
@@ -842,6 +864,7 @@ internal static class SplitScreenCamera
                 EnsureUiRenderTexture();
 
             // Sync camera clip/mask/clear properties and apply FOV scale cleanly.
+            // Keep P2's FOV/ortho independent of P1's dynamic aim / shark-grab zoom!
             var scale = Mathf.Clamp(_fovScale?.Value ?? 1.0f, 0.8f, 1.4f);
             if (_p1Cam.orthographic)
             {
@@ -851,7 +874,7 @@ internal static class SplitScreenCamera
                 _p1Cam.orthographicSize = scaledSize;
                 _lastScaledP1OrthoSize = scaledSize;
                 _p2Cam.orthographic = true;
-                _p2Cam.orthographicSize = scaledSize;
+                _p2Cam.orthographicSize = Mathf.Clamp(_p2BaseOrthoSize * scale, 1f, 100f);
             }
             else
             {
@@ -861,7 +884,8 @@ internal static class SplitScreenCamera
                 _p1Cam.fieldOfView = scaledFov;
                 _lastScaledP1Fov = scaledFov;
                 _p2Cam.orthographic = false;
-                _p2Cam.fieldOfView = scaledFov;
+                var p2BaseFov = camMgr.originalFieldOfView > 1f ? camMgr.originalFieldOfView : _p2BaseFov;
+                _p2Cam.fieldOfView = Mathf.Clamp(p2BaseFov * scale, 10f, 120f);
             }
 
             _p2Cam.cullingMask = _p1Cam.cullingMask;
@@ -871,8 +895,11 @@ internal static class SplitScreenCamera
             _p2Cam.backgroundColor = _p1Cam.backgroundColor;
             _p2Cam.depth = _p1Cam.depth + 0.1f;
 
-            // Compute P2 target position with CameraManager Z offset & Boundary clamping.
-            var zOffset = ComputeZOffset(p1, _p1Cam, camMgr);
+            // Compute P2 target position with baseline Z offset during P1 zoom/grab/aim.
+            var p1ZoomedOrGrabbed = camMgr.isZoom || P2HarpoonFocus.IsPlayerAiming(p1) || p1.IsBattleQTEState;
+            var zOffset = p1ZoomedOrGrabbed ? _p2BaseZOffset : ComputeZOffset(p1, _p1Cam, camMgr);
+            if (!p1ZoomedOrGrabbed)
+                _p2BaseZOffset = zOffset;
             var p2Pos = p2.transform.position;
             var target = new Vector3(p2Pos.x, p2Pos.y, p2Pos.z + zOffset);
 
@@ -901,6 +928,7 @@ internal static class SplitScreenCamera
                 }
             }
 
+            var dt = Time.timeScale > 0.001f ? Mathf.Max(Time.unscaledDeltaTime, 0.0001f) : Time.deltaTime;
             if (!_p2HasPos || _p2SnapNext || Vector2.Distance(_p2SmoothPos, target) > 20f)
             {
                 _p2SmoothPos = target;
@@ -908,22 +936,22 @@ internal static class SplitScreenCamera
                 _p2HasPos = true;
                 _p2SnapNext = false;
             }
-            else
+            else if (dt > 0f)
             {
-                _p2SmoothPos = Vector3.SmoothDamp(_p2SmoothPos, target, ref _p2Velocity, 0.12f);
+                _p2SmoothPos = Vector3.SmoothDamp(_p2SmoothPos, target, ref _p2Velocity, 0.12f, Mathf.Infinity, dt);
             }
 
             // Apply P2 camera shake if active.
             var shakeOffset = Vector3.zero;
             if (_p2ShakeTimer > 0f)
             {
-                _p2ShakeTimer = Mathf.Max(0f, _p2ShakeTimer - Time.deltaTime);
+                _p2ShakeTimer = Mathf.Max(0f, _p2ShakeTimer - dt);
                 var decay = _p2ShakeDuration > 0.001f ? Mathf.Clamp01(_p2ShakeTimer / _p2ShakeDuration) : 0f;
                 shakeOffset = (Vector3)(UnityEngine.Random.insideUnitCircle * (_p2ShakeIntensity * decay));
             }
 
             _p2Cam.transform.position = _p2SmoothPos + shakeOffset;
-            _p2Cam.transform.rotation = _p1Cam.transform.rotation;
+            _p2Cam.transform.rotation = _p2BaseRotation;
         }
         catch (Exception e)
         {
@@ -947,6 +975,11 @@ internal static class SplitScreenCamera
         try
         {
             var isP2 = cam == _p2Cam;
+            if (isP2)
+                SuppressP1VisualsForP2Camera();
+            else
+                RestoreP2CameraSuppressions();
+
             var diver = isP2 ? SecondDiver.Player2 : SecondDiver.Player1;
             var samplePos = diver != null ? diver.transform.position : cam.transform.position;
 
@@ -1007,6 +1040,63 @@ internal static class SplitScreenCamera
         catch { }
     }
 
+    private static void OnEndCameraRendering(ScriptableRenderContext context, Camera cam)
+    {
+        if (cam == _p2Cam)
+            RestoreP2CameraSuppressions();
+    }
+
+    private static void SuppressP1VisualsForP2Camera()
+    {
+        // 1. Hide P1's FocusLayer darkening vignette from P2's camera.
+        if (!P2HarpoonFocus.IsP2UsingGlobalFocus)
+        {
+            var p1 = SecondDiver.Player1;
+            var fl = p1 != null && p1.PlayerFocusLayer != null
+                ? p1.PlayerFocusLayer
+                : (Singleton<FocusLayer>.hasInstance ? Singleton<FocusLayer>.Instance : null);
+            if (fl != null && fl.gameObject.activeInHierarchy && fl.m_SpriteRenderer != null && !fl.m_SpriteRenderer.forceRenderingOff)
+            {
+                fl.m_SpriteRenderer.forceRenderingOff = true;
+                _hidFocusLayerRenderer = fl.m_SpriteRenderer;
+            }
+        }
+
+        // 2. Suppress P1's shark-grab SpeedLines post-processing on P2's camera.
+        if (!P2Grab.Held && _activeSpeedLines.Count > 0)
+        {
+            foreach (var sl in _activeSpeedLines)
+            {
+                if (sl == null || sl.m_SpeedLinesPP == null || !sl.m_SpeedLinesPP.active)
+                    continue;
+                sl.m_SpeedLinesPP.active = false;
+                _suppressedSpeedLines.Add(sl.m_SpeedLinesPP);
+            }
+        }
+    }
+
+    private static void RestoreP2CameraSuppressions()
+    {
+        if (_hidFocusLayerRenderer != null)
+        {
+            try { _hidFocusLayerRenderer.forceRenderingOff = false; } catch { }
+            _hidFocusLayerRenderer = null;
+        }
+        if (_suppressedSpeedLines.Count > 0)
+        {
+            for (var i = 0; i < _suppressedSpeedLines.Count; i++)
+            {
+                try
+                {
+                    if (_suppressedSpeedLines[i] != null)
+                        _suppressedSpeedLines[i].active = true;
+                }
+                catch { }
+            }
+            _suppressedSpeedLines.Clear();
+        }
+    }
+
     internal static void DrawDivider()
     {
         if (!Active || _dividerWidth == null || _dividerWidth.Value <= 0)
@@ -1023,9 +1113,11 @@ internal static class SplitScreenCamera
 
     internal static void Stop()
     {
+        RestoreP2CameraSuppressions();
         if (_rpSubscribed)
         {
             RenderPipelineManager.beginCameraRendering -= OnBeginCameraRendering;
+            RenderPipelineManager.endCameraRendering -= OnEndCameraRendering;
             _rpSubscribed = false;
         }
 
@@ -1569,4 +1661,18 @@ internal static class SplitScreenMouseAimDeadzone
         __result = delta.normalized;
         return false;
     }
+}
+
+[HarmonyPatch(typeof(GlobalSpeedLinePlayer), nameof(GlobalSpeedLinePlayer.Play))]
+internal static class SplitScreenSpeedLinePlayPatch
+{
+    private static void Postfix(GlobalSpeedLinePlayer __instance) =>
+        SplitScreenCamera.RegisterSpeedLines(__instance, true);
+}
+
+[HarmonyPatch(typeof(GlobalSpeedLinePlayer), nameof(GlobalSpeedLinePlayer.Stop))]
+internal static class SplitScreenSpeedLineStopPatch
+{
+    private static void Postfix(GlobalSpeedLinePlayer __instance) =>
+        SplitScreenCamera.RegisterSpeedLines(__instance, false);
 }

@@ -42,17 +42,22 @@ internal static class P2HarpoonFocus
     }
 
     private const int P2FocusSpeedTid = -99201;
+    private const int P1FocusSpeedTid = -99202;
     private const string P2FocusAnimKey = "P2Focus";
+    private const string P1FocusAnimKey = "P1Focus";
     private const float RampInDuration = 0.18f;
     private const float FishScanInterval = 0.25f;
     private const float P1ProtectRadius = 1.8f;
     private const float P2OverrideRadius = 2.5f;
+    private const float P2ProtectRadius = 1.8f;
+    private const float P1OverrideRadius = 3.0f;
     private const float AimAssistConeDeg = 12f;
     private const float HarpoonAssistRange = 6.0f;
     private const float GunAssistRange = 10.0f;
 
-    // Mutation-test toggle: when true, P2 local bubble slowdown & aim assist are skipped.
+    // Mutation-test toggles.
     internal static bool TestOff;
+    internal static bool P1FocusTestOff;
 
     // True while P1 is inside PlayerRangeAttackSMBExit so FocusLayer.EndFocus allows P1's own exit.
     internal static bool P1ExitingAim;
@@ -63,7 +68,13 @@ internal static class P2HarpoonFocus
     private static ConfigEntry<float> _aimAssistStrengthConfig;
     private static ConfigEntry<bool> _showVisualIndicatorConfig;
 
+    // Player 1 bullet-time isolation so aiming as P1 never slows down P2.
+    private static ConfigEntry<bool> _p1IsolateConfig;
+    private static ConfigEntry<float> _p1FishTimeScaleConfig;
+    private static ConfigEntry<float> _p1BubbleRadiusConfig;
+
     private static readonly Dictionary<IntPtr, SlowedEntry> _slowed = new();
+    private static readonly Dictionary<IntPtr, SlowedEntry> _p1Slowed = new();
     private static readonly HashSet<IntPtr> _keepThisTick = new();
     private static readonly List<IntPtr> _toRemove = new();
 
@@ -72,9 +83,11 @@ internal static class P2HarpoonFocus
     private static string _lastScene = string.Empty;
     private static bool _loggedFocusLayerFix;
     private static bool _active;
+    private static bool _p1Active;
     private static bool _p2UsingGlobalFocus;
     private static bool _forceLocalBubbleForTest;
     private static float _focusAlpha;
+    private static float _p1FocusAlpha;
     private static Vector3 _bubbleCenter;
     private static float _lastEffectiveScale = 1f;
 
@@ -103,6 +116,10 @@ internal static class P2HarpoonFocus
 
     internal static bool Active => _active;
     internal static int TrackedCount => _slowed.Count;
+    internal static bool IsP2UsingGlobalFocus => _p2UsingGlobalFocus;
+    internal static bool IsolateP1BulletTime => !P1FocusTestOff && (_p1IsolateConfig?.Value ?? true);
+    internal static float P1FishTimeScale => Mathf.Clamp(_p1FishTimeScaleConfig?.Value ?? 0.25f, 0.15f, 1.0f);
+    internal static float P1BubbleRadius => Mathf.Clamp(_p1BubbleRadiusConfig?.Value ?? 14.0f, 4.0f, 24.0f);
 
     internal static void Bind(ConfigFile config)
     {
@@ -132,6 +149,22 @@ internal static class P2HarpoonFocus
             "ShowVisualIndicator",
             true,
             "Draw a translucent focus ring and badge around Player 2's aim bubble while active.");
+
+        _p1IsolateConfig = config.Bind(
+            "Player1Focus",
+            "IsolateBulletTimeFromP2",
+            true,
+            "While Player 2 is active in the dive, keep global Time.timeScale at 1.0 when P1 aims and slow fish locally around P1 instead, so P2 never enters bullet time.");
+        _p1FishTimeScaleConfig = config.Bind(
+            "Player1Focus",
+            "FishTimeScale",
+            0.25f,
+            "Movement and animation speed multiplier for fish inside Player 1's isolated aim bubble (clamped 0.15..1.0).");
+        _p1BubbleRadiusConfig = config.Bind(
+            "Player1Focus",
+            "BubbleRadius",
+            14.0f,
+            "World-unit radius of Player 1's isolated slow-mo bubble around P1's viewport (clamped 4.0..24.0).");
     }
 
     internal static void Tick(PlayerCharacter p1, PlayerCharacter p2)
@@ -146,6 +179,7 @@ internal static class P2HarpoonFocus
             P1ExitingAim = false;
             _p2UsingGlobalFocus = false;
             RestoreAll();
+            RestoreP1All();
         }
 
         if (p2 == null || !p2.gameObject.activeInHierarchy)
@@ -153,10 +187,13 @@ internal static class P2HarpoonFocus
             _p2UsingGlobalFocus = false;
             if (_slowed.Count > 0 || _active || _focusAlpha > 0f)
                 RestoreAll();
+            if (_p1Slowed.Count > 0 || _p1Active || _p1FocusAlpha > 0f)
+                RestoreP1All();
             return;
         }
 
         EnsureFocusLayerRef(p1, p2);
+        TickP1Focus(p1, p2);
 
         var fl = ResolveFocusLayer(p1, p2);
         var mode = Mode;
@@ -250,15 +287,259 @@ internal static class P2HarpoonFocus
         _lastEffectiveScale = 1f;
     }
 
+    internal static void RestoreP1All()
+    {
+        if (_p1Slowed.Count > 0)
+        {
+            foreach (var kv in _p1Slowed)
+                RestoreEntry(kv.Value, P1FocusSpeedTid, P1FocusAnimKey);
+            _p1Slowed.Clear();
+        }
+        _p1FocusAlpha = 0f;
+        _p1Active = false;
+    }
+
     internal static void OnFishDisabled(FishAISystem fish)
     {
-        if (fish == null || _slowed.Count == 0)
+        if (fish == null)
             return;
         var ptr = fish.Ptr();
         if (_slowed.TryGetValue(ptr, out var entry))
         {
-            RestoreEntry(entry);
+            RestoreEntry(entry, P2FocusSpeedTid, P2FocusAnimKey);
             _slowed.Remove(ptr);
+        }
+        if (_p1Slowed.TryGetValue(ptr, out var p1Entry))
+        {
+            RestoreEntry(p1Entry, P1FocusSpeedTid, P1FocusAnimKey);
+            _p1Slowed.Remove(ptr);
+        }
+    }
+
+    private static void TickP1Focus(PlayerCharacter p1, PlayerCharacter p2)
+    {
+        if (!IsolateP1BulletTime || p1 == null || !p1.gameObject.activeInHierarchy)
+        {
+            if (_p1Slowed.Count > 0 || _p1Active || _p1FocusAlpha > 0f)
+                RestoreP1All();
+            return;
+        }
+
+        if (!IsPlayerAiming(p1))
+        {
+            if (_p1Slowed.Count > 0 || _p1Active || _p1FocusAlpha > 0f)
+                RestoreP1All();
+            return;
+        }
+
+        // Ensure global FocusLayer TimeScale was not left lowered if P2 joined mid-aim.
+        try
+        {
+            if (SingletonNoMono<TimeManager>.hasInstance && !_p2UsingGlobalFocus)
+            {
+                var tm = SingletonNoMono<TimeManager>.Instance;
+                if (tm?.timeScaleControllers != null &&
+                    tm.timeScaleControllers.TryGetValue(TimeScaleController.Type.FocusLayer, out var flCtrl) &&
+                    flCtrl != null && flCtrl.scale < 0.999f)
+                {
+                    tm.SetTimeScale(TimeScaleController.Type.FocusLayer, 1f, null);
+                }
+            }
+        }
+        catch { }
+
+        var dt = Time.unscaledDeltaTime;
+        if (dt <= 0f) dt = 0.016f;
+        _p1FocusAlpha = Mathf.MoveTowards(_p1FocusAlpha, 1f, dt / RampInDuration);
+        ApplyP1LocalBubble(p1, p2, forceRescan: false);
+    }
+
+    private static void ApplyP1LocalBubble(PlayerCharacter p1, PlayerCharacter p2, bool forceRescan)
+    {
+        var radius = P1BubbleRadius;
+        var p1Pos = p1.transform.position;
+        var p1Pos2D = new Vector2(p1Pos.x, p1Pos.y);
+        var aimDir = p1.aimInput.sqrMagnitude > 0.01f
+            ? p1.aimInput.normalized
+            : (p1.transform.lossyScale.x < 0f ? Vector2.left : Vector2.right);
+        var centerOffset = Mathf.Min(2.5f, radius * 0.25f);
+        var bubbleCenter2D = p1Pos2D + aimDir * centerOffset;
+        var effectiveScale = Mathf.Lerp(1f, P1FishTimeScale, _p1FocusAlpha);
+        _p1Active = true;
+
+        var hasP2 = p2 != null;
+        var p2Pos2D = hasP2 ? new Vector2(p2.transform.position.x, p2.transform.position.y) : Vector2.zero;
+        var radiusSqr = radius * radius;
+
+        _keepThisTick.Clear();
+        var fishes = GetActiveFish(forceRescan);
+        if (fishes != null)
+        {
+            for (var i = 0; i < fishes.Length; i++)
+            {
+                var fish = fishes[i];
+                if (!IsEligibleFish(fish))
+                    continue;
+                var fishPos2D = FishWorldCenter(fish);
+                if ((fishPos2D - bubbleCenter2D).sqrMagnitude > radiusSqr)
+                    continue;
+                // Protect fish right next to P2 when P1 is farther away.
+                if (hasP2
+                    && Vector2.Distance(fishPos2D, p2Pos2D) < P2ProtectRadius
+                    && Vector2.Distance(fishPos2D, p1Pos2D) > P1OverrideRadius)
+                    continue;
+
+                var buff = fish.GetBuffComponents();
+                var anim = fish.FishAnimator != null ? fish.FishAnimator.FishAnimator : null;
+                if (buff == null && anim == null)
+                    continue;
+
+                var ptr = fish.Ptr();
+                _keepThisTick.Add(ptr);
+
+                var needsUpdate = true;
+                if (_p1Slowed.TryGetValue(ptr, out var existing))
+                {
+                    var scaleChanged = Mathf.Abs(existing.LastScale - effectiveScale) > 0.002f;
+                    var animCleared = anim != null && !anim.HasSpeed(P1FocusAnimKey);
+                    needsUpdate = scaleChanged || animCleared;
+                }
+
+                if (needsUpdate)
+                {
+                    try { buff?.AddMoveSpeedParam(P1FocusSpeedTid, effectiveScale); } catch { }
+                    try { if (anim != null) anim.SetSpeed(effectiveScale, P1FocusAnimKey); } catch { }
+                    _p1Slowed[ptr] = new SlowedEntry
+                    {
+                        Fish = fish,
+                        Buff = buff,
+                        Anim = anim,
+                        LastScale = effectiveScale
+                    };
+                }
+            }
+        }
+
+        if (_p1Slowed.Count > 0)
+        {
+            _toRemove.Clear();
+            foreach (var kv in _p1Slowed)
+            {
+                if (!_keepThisTick.Contains(kv.Key) || kv.Value.Fish == null)
+                    _toRemove.Add(kv.Key);
+            }
+            for (var i = 0; i < _toRemove.Count; i++)
+            {
+                var key = _toRemove[i];
+                if (_p1Slowed.TryGetValue(key, out var entry))
+                {
+                    RestoreEntry(entry, P1FocusSpeedTid, P1FocusAnimKey);
+                    _p1Slowed.Remove(key);
+                }
+            }
+        }
+    }
+
+    internal static void RunP1BulletTimeIsolationTest(Action<bool, string, string> result)
+    {
+        var p1 = SecondDiver.Player1;
+        var p2 = SecondDiver.Player2;
+        if (p1 == null || p2 == null)
+        {
+            result(false, "P1 bullet-time isolation", "P1 or P2 missing");
+            return;
+        }
+
+        var prevP1State = p1.GetRangeActionState;
+        var prevIsolate = _p1IsolateConfig?.Value ?? true;
+        var prevMut = P1FocusTestOff;
+        GameObject spawnedGo = null;
+        FishAISystem testFish = null;
+        var movedExisting = false;
+        var origFishPos = Vector3.zero;
+        try
+        {
+            if (_p1IsolateConfig != null) _p1IsolateConfig.Value = true;
+            P1FocusTestOff = false;
+            RestoreP1All();
+
+            var spawnPos = p1.transform.position + Vector3.right * 3.0f;
+            try { spawnedGo = FishSpawner.SpawnAt("Saw", spawnPos); } catch { }
+            if (spawnedGo != null)
+            {
+                var cand = spawnedGo.GetComponentInChildren<FishAISystem>(true);
+                if (cand != null && IsEligibleFish(cand) && cand.GetBuffComponents() != null)
+                {
+                    testFish = cand;
+                    MoveFishForTest(testFish, spawnPos);
+                }
+                else
+                {
+                    Object.Destroy(spawnedGo);
+                    spawnedGo = null;
+                }
+            }
+            if (testFish == null)
+            {
+                var all = Object.FindObjectsByType<FishAISystem>(FindObjectsSortMode.None);
+                foreach (var f in all)
+                {
+                    if (!IsEligibleFish(f) || f.GetBuffComponents() == null) continue;
+                    testFish = f;
+                    movedExisting = true;
+                    origFishPos = f.transform.position;
+                    MoveFishForTest(testFish, spawnPos);
+                    break;
+                }
+            }
+
+            var buff = testFish?.GetBuffComponents();
+            var moveBefore = buff != null ? buff.MoveSpeedParameter : 1f;
+
+            // Simulate P1 entering aim & FocusLayer attempting to slow global Time.timeScale to 0.2f.
+            p1.SetRangeActionState(RangeActionState.Aim);
+            SingletonNoMono<TimeManager>.Instance.SetTimeScale(TimeScaleController.Type.FocusLayer, 0.2f, null);
+            _p1FocusAlpha = 1f;
+            ApplyP1LocalBubble(p1, p2, forceRescan: true);
+
+            var tsDuring = Time.timeScale;
+            var moveDuring = buff != null ? buff.MoveSpeedParameter : 1f;
+            var p1Tracked = _p1Slowed.Count;
+
+            // End P1 aim -> fish restores.
+            p1.SetRangeActionState(RangeActionState.None);
+            RestoreP1All();
+            var moveAfter = buff != null ? buff.MoveSpeedParameter : 1f;
+
+            var ok = Mathf.Abs(tsDuring - 1f) < 0.01f
+                && (testFish == null || (moveDuring / Mathf.Max(0.05f, moveBefore) < 0.5f && moveAfter / Mathf.Max(0.05f, moveBefore) >= 0.99f && p1Tracked >= 1));
+            result(ok, "P1 bullet-time isolation",
+                $"timeScale={tsDuring:F2} (P2 unaffected), p1FishMove={moveDuring:F2}->{moveAfter:F2}, p1Tracked={p1Tracked}");
+
+            // Mutation check: with P1FocusTestOff = true, SetTimeScale(FocusLayer, 0.25f) MUST drop Time.timeScale.
+            P1FocusTestOff = true;
+            SingletonNoMono<TimeManager>.Instance.SetTimeScale(TimeScaleController.Type.FocusLayer, 0.25f, null);
+            var tsMut = Time.timeScale;
+            SingletonNoMono<TimeManager>.Instance.SetTimeScale(TimeScaleController.Type.FocusLayer, 1f, null);
+            var caught = tsMut < 0.5f;
+            result(caught, "P1 bullet-time isolation mutation",
+                caught
+                    ? $"mutation caught: with isolation off, Time.timeScale dropped to {tsMut:F2}"
+                    : $"WARNING: mutation not detected (Time.timeScale={tsMut:F2})");
+        }
+        catch (Exception e)
+        {
+            result(false, "P1 bullet-time isolation", $"exception: {e.Message}");
+        }
+        finally
+        {
+            P1FocusTestOff = prevMut;
+            if (_p1IsolateConfig != null) _p1IsolateConfig.Value = prevIsolate;
+            try { SingletonNoMono<TimeManager>.Instance.SetTimeScale(TimeScaleController.Type.FocusLayer, 1f, null); } catch { }
+            try { p1.SetRangeActionState(prevP1State); } catch { }
+            RestoreP1All();
+            if (spawnedGo != null) { try { Object.Destroy(spawnedGo); } catch { } }
+            else if (movedExisting && testFish != null) { try { MoveFishForTest(testFish, origFishPos); } catch { } }
         }
     }
 
@@ -731,18 +1012,21 @@ internal static class P2HarpoonFocus
         }
     }
 
-    private static void RestoreEntry(SlowedEntry entry)
+    private static void RestoreEntry(SlowedEntry entry) =>
+        RestoreEntry(entry, P2FocusSpeedTid, P2FocusAnimKey);
+
+    private static void RestoreEntry(SlowedEntry entry, int speedTid, string animKey)
     {
         try
         {
-            entry.Buff?.RemoveMoveSpeedParam(P2FocusSpeedTid);
+            entry.Buff?.RemoveMoveSpeedParam(speedTid);
         }
         catch { }
 
         try
         {
             if (entry.Anim != null)
-                entry.Anim.SetSpeed(1f, P2FocusAnimKey);
+                entry.Anim.SetSpeed(1f, animKey);
         }
         catch { }
     }
@@ -990,11 +1274,33 @@ internal static class P2RangeAttackSmbExitPatch
     private static void Postfix(PlayerCharacter __instance, bool __state)
     {
         if (__state)
+        {
             P2HarpoonFocus.P1ExitingAim = false;
+            P2HarpoonFocus.RestoreP1All();
+        }
 
         var p2 = SecondDiver.Player2;
         if (p2 != null && __instance != null && __instance.Ptr() == p2.Ptr())
             P2HarpoonFocus.RestoreAll();
+    }
+}
+
+// Patch 5: Keep global Time.timeScale at 1.0 when P1 enters FocusLayer aim while
+// Player 2 is active in the dive (P1's fish slowdown is handled locally by P1Focus).
+[HarmonyPatch(typeof(TimeManager), nameof(TimeManager.SetTimeScale),
+    new[] { typeof(TimeScaleController.Type), typeof(float), typeof(object) })]
+internal static class P1FocusTimeScaleIsolatePatch
+{
+    private static bool Prefix(TimeScaleController.Type type, float value)
+    {
+        if (type != TimeScaleController.Type.FocusLayer || value >= 0.999f)
+            return true;
+        var p2 = SecondDiver.Player2;
+        if (p2 == null || !p2.gameObject.activeInHierarchy)
+            return true;
+        if (!P2HarpoonFocus.IsolateP1BulletTime || P2HarpoonFocus.IsP2UsingGlobalFocus)
+            return true;
+        return false;
     }
 }
 

@@ -141,6 +141,7 @@ internal static class QteRedirect
                 CoopTest.Record($"grab step 'QTEAble' by {fishName ?? "?"}: skipped (aimed at P1, already holding P2)");
                 return false;
             }
+            NoSharkGrab.MarkHoldingP1(qte);
             CoopTest.Record($"grab step 'QTEAble' by {fishName ?? "?"}: allowed (aimed at P1)");
             if (_logs++ < 30)
                 Plugin.Logger.LogInfo($"QTE grab allowed on player 1: {fishName}");
@@ -218,6 +219,7 @@ internal static class QteAbleEndPatch
         if (__state && SecondDiver.Player2 != null)
             SecondDiver.EndPlayer2Turn(SecondDiver.Player2);
         QteRedirect.Clear(__instance);
+        NoSharkGrab.ClearHoldingP1(__instance);
     }
 }
 
@@ -262,7 +264,7 @@ internal static class TryQteSkillRunnerPatch
         var p2 = SecondDiver.Player2;
         if (p2 == null || NoSharkGrab.TestOff)
             return true;
-        var onP2 = NoSharkGrab.CloserToPlayer2(__instance);
+        var onP2 = !NoSharkGrab.IsHoldingP1(__instance) && NoSharkGrab.CloserToPlayer2(__instance);
         var fish = NoSharkGrab.FishName(__instance);
         if (!onP2)
         {

@@ -238,6 +238,13 @@ internal static class SecondDiver
         GuideDump.Tick(_p1, _p2);
         MeleeTrace.Tick();
         WatchMelee();
+        WatchHurtLoop();
+        try
+        {
+            if (_p2 != null && _p2.qteReferCount == 0)
+                _p2.UpdateSafeCheckQTE();
+        }
+        catch { }
         WatchInteraction();
         ProbeInteraction();
         KeepPlayerOneAuthoritative();
@@ -287,6 +294,26 @@ internal static class SecondDiver
             if (cloneHandler != null)
                 cloneHandler.enabled = false;
 
+            // Give the clone its own RuntimeAnimatorController BEFORE activation
+            // so PlayerCharacter.Awake()'s SceneLinkedSMB<PlayerCharacter>.Initialise
+            // never overwrites P1's SMBs (e.g. PlayerQTESuccesSMB / PlayerDamagedSMB).
+            try
+            {
+                var p1Anim = p1.characterAnimator;
+                var clonePc = clone.GetComponent<PlayerCharacter>();
+                var cloneAnim = clonePc != null ? clonePc.characterAnimator : clone.GetComponentInChildren<Animator>(true);
+                if (p1Anim != null && cloneAnim != null && p1Anim.runtimeAnimatorController != null)
+                {
+                    var controller = Object.Instantiate(p1Anim.runtimeAnimatorController);
+                    controller.name = p1Anim.runtimeAnimatorController.name + " (Player 2)";
+                    cloneAnim.runtimeAnimatorController = controller;
+                }
+            }
+            catch (Exception exception)
+            {
+                Plugin.Logger.LogWarning($"Pre-awake animator controller clone failed: {exception.Message}");
+            }
+
             ActionCallbacks.Snapshot(p1.inputAsset);
             clone.transform.SetParent(p1.transform.parent, true);
             ActionCallbacks.Restore("clone started");
@@ -305,9 +332,19 @@ internal static class SecondDiver
                 $"Clone state: initialized={_p2.IsInitialized} handlerEnabled={_p2Handler?.enabled} " +
                 $"input={DescribeInputTarget()}");
             // Init() repositions the shared player group (it moved both divers),
-            // so only mark the clone initialized.
+            // so only mark the clone initialized and copy InvicibleDuration
+            // (without this, P2's i-frames stay 0s and rapid hits desync corFreeze,
+            // causing an endless looping Hit animation).
             if (!_p2.IsInitialized)
                 _p2.IsInitialized = true;
+            var invDur = p1.InvicibleDuration;
+            if (invDur <= 0f)
+            {
+                try { invDur = SingletonNoMono<StatusManager>.Instance.GetStatus(_p2.guid).GetValue(StatusDefine.invincibliltyDuration); }
+                catch { }
+            }
+            _p2.InvicibleDuration = invDur > 0f ? invDur : 1.5f;
+            Plugin.Logger.LogInfo($"Clone InvicibleDuration={_p2.InvicibleDuration:F2}s (P1={p1.InvicibleDuration:F2}s)");
             RestorePlayerOneInput(false);
             if (_p2.IsMoveLocked)
                 _p2.UnlockMove();
@@ -692,14 +729,20 @@ internal static class SecondDiver
                 return;
             var shared = CountSharedBehaviours(a1, a2, out var total);
             Plugin.Logger.LogInfo($"Animator scripts: {shared} of {total} shared between the divers");
-            if (shared == 0)
-                return;
-            var controller = Object.Instantiate(a1.runtimeAnimatorController);
-            controller.name = a1.runtimeAnimatorController.name + " (Player 2)";
-            a2.runtimeAnimatorController = controller;
-            a2.Rebind();
-            shared = CountSharedBehaviours(a1, a2, out total);
-            Plugin.Logger.LogInfo($"Animator scripts after giving player 2 its own controller: {shared} of {total} shared");
+            if (shared > 0)
+            {
+                var controller = Object.Instantiate(a1.runtimeAnimatorController);
+                controller.name = a1.runtimeAnimatorController.name + " (Player 2)";
+                a2.runtimeAnimatorController = controller;
+                a2.Rebind();
+                shared = CountSharedBehaviours(a1, a2, out total);
+                Plugin.Logger.LogInfo($"Animator scripts after giving player 2 its own controller: {shared} of {total} shared");
+            }
+            // Always bind each Animator's SceneLinkedSMBs to its own diver (and
+            // re-init P2's BattleQTE transition controller) after any Rebind.
+            SceneLinkedSMB<PlayerCharacter>.Initialise(a2, p2);
+            SceneLinkedSMB<PlayerCharacter>.Initialise(a1, p1);
+            p2.battleQTEAnimTransitionCtrl?.Init(a2);
         }
         catch (Exception exception)
         {
@@ -1289,6 +1332,245 @@ internal static class SecondDiver
         catch (Exception exception)
         {
             Plugin.Logger.LogWarning($"P2 melee reset failed: {exception.Message}");
+        }
+    }
+
+    private static float _p2HitSince = -1f;
+    private static float _p2HitNoFreezeSince = -1f;
+    private static float _p2HitForcePlayAt = -1f;
+    private static float _p2QteStuckSince = -1f;
+    private static int _hurtWatchLogs;
+
+    // Failsafe against P2 endlessly looping the Hit or BattleQTE hurt animation:
+    //  - Keeps InvicibleDuration synced with P1.
+    //  - If P2 stays in Animator state "Hit" after corFreeze finishes (e.g. hit while
+    //    m_RangeActionState was Fire/Return or Idle trigger was consumed), or for > 1.0s
+    //    continuously, clears triggers/locks and transitions cleanly back to Idle.
+    //  - If P2 stays in IsBattleQTE without an active grab/QTE for > 3.2s, clears it.
+    internal static void WatchHurtLoop(bool forceCheckForTest = false)
+    {
+        if (_p2 == null || _p2.IsDead())
+        {
+            _p2HitSince = _p2HitNoFreezeSince = _p2HitForcePlayAt = _p2QteStuckSince = -1f;
+            return;
+        }
+        try
+        {
+            if (_p1 != null && _p1.InvicibleDuration > 0f && _p2.InvicibleDuration < _p1.InvicibleDuration)
+                _p2.InvicibleDuration = _p1.InvicibleDuration;
+
+            var anim = _p2.characterAnimator;
+            if (anim == null)
+                return;
+
+            var now = Time.realtimeSinceStartup;
+            var state = anim.GetCurrentAnimatorStateInfo(0);
+            var inHit = state.IsName("Hit") || state.IsTag("Hit");
+
+            if (inHit)
+            {
+                if (_p2HitSince < 0f)
+                    _p2HitSince = now;
+
+                var freezeEnded = !_p2.IsHurtFreeze && _p2.corFreeze == null;
+                if (freezeEnded)
+                {
+                    if (_p2HitNoFreezeSince < 0f)
+                        _p2HitNoFreezeSince = now;
+                }
+                else
+                {
+                    _p2HitNoFreezeSince = -1f;
+                }
+
+                var stuckLong = now - _p2HitSince > 1.0f;
+                var stuckNoFreeze = freezeEnded && (now - _p2HitNoFreezeSince > 0.18f);
+                if (forceCheckForTest || stuckLong || stuckNoFreeze)
+                {
+                    if (_hurtWatchLogs++ < 20)
+                        Plugin.Logger.LogWarning(
+                            $"P2 hurt-loop watchdog recovered Hit state (held={now - _p2HitSince:F2}s, " +
+                            $"freeze={_p2.IsHurtFreeze}, corFreeze={_p2.corFreeze != null}, " +
+                            $"rangeState={_p2.GetRangeActionState}, invDur={_p2.InvicibleDuration:F2})");
+
+                    if (_p2.corFreeze != null)
+                    {
+                        try { _p2.StopCoroutine(_p2.corFreeze); } catch { }
+                        _p2.corFreeze = null;
+                    }
+                    _p2.m_IsHurtFreeze = false;
+                    if (_p2.GetRangeActionState == RangeActionState.Fire || _p2.GetRangeActionState == RangeActionState.Return)
+                        _p2.SetRangeActionState(RangeActionState.None);
+
+                    anim.ResetTrigger(MetaData.k_Hash_Hurt);
+                    anim.ResetTrigger(MetaData.k_Hash_GrabHurt);
+                    _p2.battleQTEAnimTransitionCtrl?.ResetTrigger(PlayerCharacter.BattleQTE.Hurt);
+                    _p2.battleQTEAnimTransitionCtrl?.ResetTrigger(PlayerCharacter.BattleQTE.PlayDaveAnim);
+                    if (!P2Grab.Held && _p2.qteReferCount == 0)
+                    {
+                        _p2.battleQTEAnimTransitionCtrl?.SetBool(PlayerCharacter.BattleQTE.IsBattleQTE, false);
+                        _p2.IsBattleQTEState = false;
+                    }
+                    anim.SetTrigger(MetaData.k_Hash_Idle);
+
+                    if (forceCheckForTest || (_p2HitForcePlayAt > 0f && now >= _p2HitForcePlayAt))
+                    {
+                        anim.Play(MetaData.k_Hash_Idle, 0, 0f);
+                        _p2HitForcePlayAt = -1f;
+                    }
+                    else if (_p2HitForcePlayAt < 0f)
+                    {
+                        _p2HitForcePlayAt = now + 0.15f;
+                    }
+
+                    _p2HitSince = now - 0.85f;
+                    _p2HitNoFreezeSince = now;
+                }
+            }
+            else
+            {
+                _p2HitSince = -1f;
+                _p2HitNoFreezeSince = -1f;
+                _p2HitForcePlayAt = -1f;
+            }
+
+            // Guard against stuck BattleQTE hurt/struggle state when not held.
+            var stuckQte = !P2Grab.Held && _p2.qteReferCount == 0 &&
+                _p2.battleQTEAnimTransitionCtrl != null &&
+                _p2.battleQTEAnimTransitionCtrl.GetBool(PlayerCharacter.BattleQTE.IsBattleQTE);
+            if (stuckQte)
+            {
+                if (_p2QteStuckSince < 0f)
+                    _p2QteStuckSince = now;
+                if (now - _p2QteStuckSince > 3.2f)
+                {
+                    _p2QteStuckSince = -1f;
+                    Plugin.Logger.LogWarning("P2 hurt-loop watchdog cleared stuck BattleQTE state (>3.2s with no active grab)");
+                    _p2.StopBattleQTE();
+                    _p2.IsBattleQTEState = false;
+                }
+            }
+            else
+            {
+                _p2QteStuckSince = -1f;
+            }
+        }
+        catch (Exception exception)
+        {
+            if (_hurtWatchLogs++ < 10)
+                Plugin.Logger.LogWarning($"P2 hurt-loop watch failed: {exception.Message}");
+        }
+    }
+
+    // Automated QA tests for Bug 2 (SMB separation & P1 grab ownership isolation)
+    // and Bug 3 (P2 InvicibleDuration & hurt-loop recovery).
+    internal static void RunBug2And3Tests(Action<bool, string, string> result)
+    {
+        var p1 = _p1;
+        var p2 = _p2;
+        if (p1 == null || p2 == null)
+        {
+            result(false, "Bug 2/3 regression checks", "P1 or P2 missing");
+            return;
+        }
+
+        // 1. Animator SMB ownership + InvicibleDuration check
+        try
+        {
+            var a1 = p1.characterAnimator;
+            var a2 = p2.characterAnimator;
+            var shared = (a1 != null && a2 != null) ? CountSharedBehaviours(a1, a2, out _) : -1;
+            var p1Wrong = 0;
+            var p2Wrong = 0;
+            if (a1 != null)
+            {
+                foreach (var smb in a1.GetBehaviours<SceneLinkedSMB<PlayerCharacter>>())
+                    if (smb != null && smb.m_MonoBehaviour != p1)
+                        p1Wrong++;
+            }
+            if (a2 != null)
+            {
+                foreach (var smb in a2.GetBehaviours<SceneLinkedSMB<PlayerCharacter>>())
+                    if (smb != null && smb.m_MonoBehaviour != p2)
+                        p2Wrong++;
+            }
+            var invOk = p2.InvicibleDuration > 0.5f;
+            var ok = shared == 0 && p1Wrong == 0 && p2Wrong == 0 && invOk;
+            result(ok, "P2 SMB ownership & i-frames",
+                $"sharedSMBs={shared} p1Wrong={p1Wrong} p2Wrong={p2Wrong} p2InvDur={p2.InvicibleDuration:F2}s (p1={p1.InvicibleDuration:F2}s)");
+        }
+        catch (Exception e)
+        {
+            result(false, "P2 SMB ownership & i-frames", $"exception: {e.Message}");
+        }
+
+        // 2. P1 shark-grab ownership isolation (Bug 2): mark a fish holding P1 while
+        //    fish.Target is switched to P2 and verify Skip/IsHoldingP1 keeps steps on P1
+        //    and P2Grab is NOT started.
+        GameObject spawned = null;
+        try
+        {
+            spawned = FishSpawner.SpawnAt("Saw", p2.transform.position + Vector3.right * 1.5f);
+            var fish = spawned != null ? spawned.GetComponentInChildren<DR.AI.SABaseFishSystem>(true) : null;
+            if (fish != null)
+            {
+                NoSharkGrab.MarkHoldingP1(fish);
+                fish.Target = p2.transform;
+                var holdingP1 = NoSharkGrab.IsHoldingP1(fish);
+                var skipped = NoSharkGrab.Skip("test mid-grab", fish.name, true, fish);
+                var p2Grabbed = P2Grab.Held;
+                NoSharkGrab.ClearHoldingP1(fish);
+                var cleared = !NoSharkGrab.IsHoldingP1(fish);
+                var ok = holdingP1 && !skipped && !p2Grabbed && cleared;
+                result(ok, "P1 grab ownership isolation",
+                    $"holdingP1={holdingP1} redirectedToP2={skipped} p2Grabbed={p2Grabbed} cleared={cleared}");
+            }
+            else
+            {
+                result(false, "P1 grab ownership isolation", "could not spawn test shark");
+            }
+        }
+        catch (Exception e)
+        {
+            result(false, "P1 grab ownership isolation", $"exception: {e.Message}");
+        }
+        finally
+        {
+            if (spawned != null)
+            {
+                try { NoSharkGrab.ClearHoldingP1(spawned.transform); } catch { }
+                try { Object.Destroy(spawned); } catch { }
+            }
+        }
+
+        // 3. P2 hurt-loop recovery test (Bug 3): put P2 into Hit state with stale
+        //    RangeActionState.Fire and corFreeze=null -> WatchHurtLoop must recover to Idle.
+        var prevRange = p2.GetRangeActionState;
+        try
+        {
+            var anim = p2.characterAnimator;
+            p2.SetRangeActionState(RangeActionState.Fire);
+            p2.m_IsHurtFreeze = false;
+            p2.corFreeze = null;
+            anim.Play("Hit", 0, 0f);
+            anim.Update(0.01f);
+            var enteredHit = anim.GetCurrentAnimatorStateInfo(0).IsName("Hit");
+
+            WatchHurtLoop(forceCheckForTest: true);
+            anim.Update(0.01f);
+            var exitedHit = !anim.GetCurrentAnimatorStateInfo(0).IsName("Hit");
+            var rangeCleared = p2.GetRangeActionState == RangeActionState.None;
+
+            result(enteredHit && exitedHit && rangeCleared, "P2 hurt-loop recovery",
+                $"enteredHit={enteredHit} exitedHit={exitedHit} rangeCleared={rangeCleared}");
+        }
+        catch (Exception e)
+        {
+            result(false, "P2 hurt-loop recovery", $"exception: {e.Message}");
+        }
+        finally
+        {
+            try { p2.SetRangeActionState(prevRange); } catch { }
         }
     }
 

@@ -155,14 +155,39 @@ internal static class P2FlashFix
 [HarmonyPatch(typeof(AniClipEvents.DoDamageEvent), nameof(AniClipEvents.DoDamageEvent.Fire))]
 internal static class DoDamageEventRedirect
 {
-    private static void Prefix(AniClipEvents.DoDamageEvent __instance, Animator __0, ref bool __state)
+    private struct State
     {
-        __state = false;
+        public bool SwappedTurn;
+        public DR.AI.SABaseFishSystem Fish;
+        public Transform PrevTarget;
+    }
+
+    private static void Prefix(AniClipEvents.DoDamageEvent __instance, Animator __0, ref State __state)
+    {
+        __state = default;
+        var p1 = SecondDiver.Player1;
         var p2 = SecondDiver.Player2;
         if (p2 == null || P2FlashFix.TestOff || SecondDiver.InPlayer2Turn)
             return;
         try
         {
+            // If this creature is holding Player 1 (e.g. P2 shot the shark to rescue P1,
+            // switching shark.Target to P2), keep both direct and DOT damage on P1!
+            var holdingP1 = (__0 != null && NoSharkGrab.IsHoldingP1(__0))
+                || (p1 != null && (p1.IsBattleQTEState || GrabAttach.P1Attached)
+                    && !P2Grab.HoldsBy(__0) && !QteRedirect.Targets(__0));
+            if (holdingP1)
+            {
+                var fish = __instance?.saAI;
+                if (fish != null && p1 != null && fish.Target != null && GrabRedirect.TargetsPlayer2(fish.Target))
+                {
+                    __state.Fish = fish;
+                    __state.PrevTarget = fish.Target;
+                    fish.Target = p1.transform;
+                }
+                return;
+            }
+
             var onP2 = false;
             var target = __instance?.hasTarget?.Target;
             if (target != null && GrabRedirect.TargetsPlayer2(target))
@@ -172,16 +197,20 @@ internal static class DoDamageEventRedirect
             if (!onP2)
                 return;
             SecondDiver.BeginPlayer2Turn(p2);
-            __state = true;
+            __state.SwappedTurn = true;
         }
         catch
         {
         }
     }
 
-    private static void Postfix(bool __state)
+    private static void Postfix(State __state)
     {
-        if (__state && SecondDiver.Player2 != null)
+        if (__state.SwappedTurn && SecondDiver.Player2 != null)
             SecondDiver.EndPlayer2Turn(SecondDiver.Player2);
+        if (__state.Fish != null && __state.PrevTarget != null)
+        {
+            try { __state.Fish.Target = __state.PrevTarget; } catch { }
+        }
     }
 }
