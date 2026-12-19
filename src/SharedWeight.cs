@@ -29,7 +29,7 @@ internal static class SharedWeight
 
     internal static void Detach() => _copy = null;
 
-    internal static bool IsCopy(LootsInfoPanel panel) => panel != null && _copy != null && panel.Pointer == _copy.Pointer;
+    internal static bool IsCopy(LootsInfoPanel panel) => panel != null && _copy != null && panel.Ptr() == _copy.Ptr();
 
     internal static void Remember(float a, float b, float c)
     {

@@ -38,7 +38,7 @@ internal static class OwnCommands
         var counts = manager.enteredCount;
         var attackCount = counts != null && counts.ContainsKey(PlayerSubSMBState.Attack) ? counts[PlayerSubSMBState.Attack] : -1;
         var locoCount = counts != null && counts.ContainsKey(PlayerSubSMBState.LocoMotion) ? counts[PlayerSubSMBState.LocoMotion] : -1;
-        var own = p1?.SubStatesManager == null || p1.SubStatesManager.Pointer != manager.Pointer;
+        var own = p1?.SubStatesManager == null || p1.SubStatesManager.Ptr() != manager.Ptr();
         if (_logs < 8)
             Plugin.Logger.LogInfo($"P2 sub-state after swing: {state} attackCount={attackCount} locoCount={locoCount} ownManager={own} p1State={p1?.SubStatesManager?.State}");
         if (state != PlayerSubSMBState.Attack || p2.IsPlayMeleeAttack)

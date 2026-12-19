@@ -45,13 +45,13 @@ internal static class TitleLogo
                 var swap = Replacement(sprite);
                 if (swap != null)
                 {
-                    if (image.sprite.Pointer != swap.Pointer)
+                    if (image.sprite.Ptr() != swap.Ptr())
                     {
                         // The new logo is wider: widen its box by the same
                         // amount so the letters keep their shape.
                         var rt = image.rectTransform;
                         var ratio = swap.rect.width / swap.rect.height / (sprite.rect.width / sprite.rect.height);
-                        if (_widened.Add(image.Pointer) && Mathf.Abs(ratio - 1f) > 0.01f)
+                        if (_widened.Add(image.Ptr()) && Mathf.Abs(ratio - 1f) > 0.01f)
                             rt.sizeDelta = new Vector2(rt.rect.width * ratio - (rt.rect.width - rt.sizeDelta.x), rt.sizeDelta.y);
                         image.sprite = swap;
                     }
@@ -70,7 +70,7 @@ internal static class TitleLogo
                 var swap = Replacement(sprite);
                 if (swap != null)
                 {
-                    if (r.sprite.Pointer != swap.Pointer)
+                    if (r.sprite.Ptr() != swap.Ptr())
                         r.sprite = swap;
                     continue;
                 }

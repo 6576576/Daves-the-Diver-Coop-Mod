@@ -2,19 +2,18 @@ using System.Linq;
 using System;
 using BepInEx;
 using BepInEx.Logging;
-using BepInEx.Unity.IL2CPP;
 using HarmonyLib;
-using Il2CppInterop.Runtime.Injection;
 using UnityEngine;
 
 namespace DaveTheDiverCoop;
 
-[BepInPlugin("dev.davethedivercoop.local", "Dave the Diver Local Coop", "0.1.0")]
-public sealed class Plugin : BasePlugin
+[BepInPlugin("dev.davethedivercoop.local", "Dave the Diver Local Coop", "0.3.0")]
+public sealed class Plugin : BaseUnityPlugin
 {
-    internal static ManualLogSource Logger;
+    internal static new ManualLogSource Logger;
+    private ManualLogSource Log => base.Logger;
 
-    public override void Load()
+    private void Awake()
     {
         Logger = Log;
         P2Keys.Bind(Config);
@@ -25,14 +24,13 @@ public sealed class Plugin : BasePlugin
         NoSharkGrab.Bind(Config);
         P2Grab.Bind(Config);
         CoopTest.Bind(Config);
+        CoopExtendedTests.Bind(Config);
         KeyboardFilter.SelfTest();
-        ClassInjector.RegisterTypeInIl2Cpp<CoopBehaviour>();
         // Patch class by class so one failure (e.g. a generic input method the
         // runtime cannot hook) does not stop the others.
-        RvaDump.Write(System.IO.Path.Combine(BepInEx.Paths.BepInExRootPath, "coop_functions.txt"));
         var disabled = Config.Bind("Debug", "DisabledPatches", "",
             "Comma-separated patch names to leave off (for tracking down crashes)").Value
-            .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries).Select(s => s.Trim())
             // Always off: these hook generic-based game classes and crash the
             // game during loading (found by bisecting; kept for reference).
             .Concat(new[] { "BiteMashUpdate", "BiteMashInit", "BiteMashFinish", "BiteStateEnter", "BiteStateUpdate", "BiteStateExit" })
@@ -63,17 +61,17 @@ public sealed class Plugin : BasePlugin
                 Log.LogError($"Patch {type.Name} failed: {exception.Message}");
             }
         }
-        AddComponent<CoopBehaviour>();
+        // Own GameObject: the BepInEx manager object can be destroyed by scene loads in some games.
+        var host = new GameObject("DaveTheDiverLocalCoop");
+        UnityEngine.Object.DontDestroyOnLoad(host);
+        host.hideFlags = HideFlags.HideAndDontSave;
+        host.AddComponent<CoopBehaviour>();
         Log.LogInfo("Local coop loaded. Press F9 in game to add/remove player 2.");
     }
 }
 
 public sealed class CoopBehaviour : MonoBehaviour
 {
-    public CoopBehaviour(IntPtr pointer) : base(pointer)
-    {
-    }
-
     private static bool _f11WasDown;
     private static bool _f10WasDown;
     private static bool _f8WasDown;
@@ -96,9 +94,13 @@ public sealed class CoopBehaviour : MonoBehaviour
         // drive player 1 through the mod (SushiP1Drive) and must not reach it.
         KeyboardFilter.Tick(P2Keys.Joined && (P2Keys.FilterPlayerOne || SushiCoop.Player2ScreenOpen || PhotoP2.Open));
         SecondDiver.Tick(P2Keys.Joined);
+        P2FlashFix.Tick(SecondDiver.Player1, SecondDiver.Player2);
+        StoryCoop.Tick();
+        BossCoop.Tick();
         try { P2Interact.Tick(); } catch (System.Exception e) { Plugin.Logger.LogWarning($"P2 interact: {e.Message}"); }
         try { P1AimFix.Tick(); } catch { }
         SushiCoop.Tick();
+        FarmCoop.Tick();
         BoatDiver.Tick();
         ReloadWithoutP2.Tick();
         TitleLogo.Tick();
@@ -110,6 +112,7 @@ public sealed class CoopBehaviour : MonoBehaviour
         NoSharkGrab.Tick();
         try { P2Grab.Tick(); } catch (System.Exception e) { Plugin.Logger.LogWarning($"P2 grab: {e.Message}"); P2Grab.Clear(); }
         CoopTest.Tick();
+        CoopExtendedTests.Tick();
         DiveEntryRecorder.Tick();
         if (Edge(0x7B, ref _f12WasDown))
             HudDump.Dump("F12 pressed");
@@ -274,6 +277,7 @@ public sealed class CoopBehaviour : MonoBehaviour
     {
         CoopOverlay.Draw();
         P2Grab.Draw();
+        SushiParallelQTE.Draw();
         CoopTest.Draw();
         ReloadWithoutP2.Draw();
     }

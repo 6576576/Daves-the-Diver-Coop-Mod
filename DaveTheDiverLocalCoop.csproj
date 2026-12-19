@@ -1,46 +1,47 @@
 <Project Sdk="Microsoft.NET.Sdk">
+  <!-- Mono build of the game (Steam build 27054572+, Unity 6000.0.83, Mono backend) + BepInEx 5.4.23.x.
+       The IL2CPP build (BepInEx 6 / Il2CppInterop) is on the main branch. -->
   <PropertyGroup>
-    <TargetFramework>net6.0</TargetFramework>
+    <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>DaveTheDiverLocalCoop</AssemblyName>
-    <Version>0.1.0</Version>
+    <Version>0.3.0</Version>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <GameInstallPath Condition="'$(GameInstallPath)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Dave the Diver</GameInstallPath>
+    <GameManaged Condition="'$(GameManaged)' == ''">$(GameInstallPath)\DaveTheDiver_Data\Managed</GameManaged>
+    <BepInExCore Condition="'$(BepInExCore)' == ''">$(GameInstallPath)\BepInEx\core</BepInExCore>
     <DeployPlugin Condition="'$(DeployPlugin)' == ''">true</DeployPlugin>
-    <NoWarn>CS8500</NoWarn>
+    <NoWarn>CS8500;CS0618;CS0436;CS0108;CS0114;CS0649;CS0169;CS0414</NoWarn>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
 
   <ItemGroup>
-    <Reference Include="0Harmony" HintPath="$(GameInstallPath)\BepInEx\core\0Harmony.dll" Private="false" />
-    <Reference Include="BepInEx.Core" HintPath="$(GameInstallPath)\BepInEx\core\BepInEx.Core.dll" Private="false" />
-    <Reference Include="BepInEx.Unity.Common" HintPath="$(GameInstallPath)\BepInEx\core\BepInEx.Unity.Common.dll" Private="false" />
-    <Reference Include="BepInEx.Unity.IL2CPP" HintPath="$(GameInstallPath)\BepInEx\core\BepInEx.Unity.IL2CPP.dll" Private="false" />
-    <Reference Include="Il2CppInterop.Runtime" HintPath="$(GameInstallPath)\BepInEx\core\Il2CppInterop.Runtime.dll" Private="false" />
-    <Reference Include="Assembly-CSharp" HintPath="$(GameInstallPath)\BepInEx\interop\Assembly-CSharp.dll" Private="false" />
-    <Reference Include="Assembly-CSharp-firstpass" HintPath="$(GameInstallPath)\BepInEx\interop\Assembly-CSharp-firstpass.dll" Private="false" />
-    <Reference Include="Il2Cppmscorlib" HintPath="$(GameInstallPath)\BepInEx\interop\Il2Cppmscorlib.dll" Private="false" />
-    <Reference Include="Il2CppSystem" HintPath="$(GameInstallPath)\BepInEx\interop\Il2CppSystem.dll" Private="false" />
-    <Reference Include="Il2CppSystem.Core" HintPath="$(GameInstallPath)\BepInEx\interop\Il2CppSystem.Core.dll" Private="false" />
-    <Reference Include="InputSystemWrapper" HintPath="$(GameInstallPath)\BepInEx\interop\InputSystemWrapper.dll" Private="false" />
-    <Reference Include="Unity.InputSystem" HintPath="$(GameInstallPath)\BepInEx\interop\Unity.InputSystem.dll" Private="false" />
-    <Reference Include="UnityEngine.InputModule" HintPath="$(GameInstallPath)\BepInEx\interop\UnityEngine.InputModule.dll" Private="false" />
-    <Reference Include="UnityEngine.CoreModule" HintPath="$(GameInstallPath)\BepInEx\interop\UnityEngine.CoreModule.dll" Private="false" />
-    <Reference Include="UnityEngine.AnimationModule" HintPath="$(GameInstallPath)\BepInEx\interop\UnityEngine.AnimationModule.dll" Private="false" />
-    <Reference Include="UnityEngine.Physics2DModule" HintPath="$(GameInstallPath)\BepInEx\interop\UnityEngine.Physics2DModule.dll" Private="false" />
-    <Reference Include="UnityEngine.IMGUIModule" HintPath="$(GameInstallPath)\BepInEx\interop\UnityEngine.IMGUIModule.dll" Private="false" />
-    <Reference Include="UnityEngine.TextRenderingModule" HintPath="$(GameInstallPath)\BepInEx\interop\UnityEngine.TextRenderingModule.dll" Private="false" />
-    <Reference Include="UnityEngine.UIModule" HintPath="$(GameInstallPath)\BepInEx\interop\UnityEngine.UIModule.dll" Private="false" />
-    <Reference Include="UnityEngine.ImageConversionModule" HintPath="$(GameInstallPath)\BepInEx\interop\UnityEngine.ImageConversionModule.dll" Private="false" />
-    <Reference Include="UnityEngine.UI" HintPath="$(GameInstallPath)\BepInEx\interop\UnityEngine.UI.dll" Private="false" />
-    <Reference Include="Unity.TextMeshPro" HintPath="$(GameInstallPath)\BepInEx\interop\Unity.TextMeshPro.dll" Private="false" />
-    <Reference Include="WeaponSystem" HintPath="$(GameInstallPath)\BepInEx\interop\WeaponSystem.dll" Private="false" />
-    <Reference Include="EzCoding" HintPath="$(GameInstallPath)\BepInEx\interop\EzCoding.dll" Private="false" />
-    <Reference Include="Sirenix.Serialization" HintPath="$(GameInstallPath)\BepInEx\interop\Sirenix.Serialization.dll" Private="false" />
-    <Reference Include="UniRx" HintPath="$(GameInstallPath)\BepInEx\interop\UniRx.dll" Private="false" />
-    <Reference Include="Unity.Addressables" HintPath="$(GameInstallPath)\BepInEx\interop\Unity.Addressables.dll" Private="false" />
-    <Reference Include="Unity.ResourceManager" HintPath="$(GameInstallPath)\BepInEx\interop\Unity.ResourceManager.dll" Private="false" />
+    <Compile Include="src\**\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="BepInEx.AssemblyPublicizer.MSBuild" Version="0.4.3" PrivateAssets="all" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="BepInEx" HintPath="$(BepInExCore)\BepInEx.dll" Private="false" />
+    <Reference Include="0Harmony" HintPath="$(BepInExCore)\0Harmony.dll" Private="false" />
+    <!-- Il2CppInterop exposed every member as public; publicize the game assemblies to keep that. -->
+    <Reference Include="Assembly-CSharp" HintPath="$(GameManaged)\Assembly-CSharp.dll" Private="false" Publicize="true" />
+    <Reference Include="Assembly-CSharp-firstpass" HintPath="$(GameManaged)\Assembly-CSharp-firstpass.dll" Private="false" Publicize="true" />
+    <Reference Include="InputSystemWrapper" HintPath="$(GameManaged)\InputSystemWrapper.dll" Private="false" Publicize="true" />
+    <Reference Include="WeaponSystem" HintPath="$(GameManaged)\WeaponSystem.dll" Private="false" Publicize="true" />
+    <Reference Include="EzCoding" HintPath="$(GameManaged)\EzCoding.dll" Private="false" Publicize="true" />
+    <Reference Include="Unity.InputSystem" HintPath="$(GameManaged)\Unity.InputSystem.dll" Private="false" Publicize="true" />
+  </ItemGroup>
+
+  <!-- Everything else the game ships (Unity modules, libraries), without the .NET framework itself. -->
+  <ItemGroup>
+    <Reference Include="$(GameManaged)\*.dll"
+               Exclude="$(GameManaged)\mscorlib.dll;$(GameManaged)\netstandard.dll;$(GameManaged)\System*.dll;$(GameManaged)\Mono.*.dll;$(GameManaged)\Microsoft.*.dll;$(GameManaged)\Assembly-CSharp.dll;$(GameManaged)\Assembly-CSharp-firstpass.dll;$(GameManaged)\InputSystemWrapper.dll;$(GameManaged)\WeaponSystem.dll;$(GameManaged)\EzCoding.dll;$(GameManaged)\Unity.InputSystem.dll;$(GameManaged)\*Tests*.dll;$(GameManaged)\*Editor*.dll"
+               Private="false" />
   </ItemGroup>
 
   <Target Name="Deploy" AfterTargets="Build" Condition="'$(DeployPlugin)' == 'true'">

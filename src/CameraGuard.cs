@@ -18,13 +18,15 @@ internal static class CameraGuard
             return false;
         var p1 = SecondDiver.Player1;
         var p2 = SecondDiver.Player2;
-        return (p1 != null && target.Pointer == p1.transform.Pointer) ||
-               (p2 != null && (target.Pointer == p2.transform.Pointer || target.IsChildOf(p2.transform)));
+        return (p1 != null && target.Ptr() == p1.transform.Ptr()) ||
+               (p2 != null && (target.Ptr() == p2.transform.Ptr() || target.IsChildOf(p2.transform)));
     }
 
     // Returns true when the request was redirected to the midpoint.
     internal static bool Redirect(string what, ref Transform target)
     {
+        if (StoryCoop.InStory)
+            return false;
         var anchor = CoopCamera.AnchorTransform;
         var redirect = SecondDiver.Player2 != null && CoopCamera.Following && anchor != null && IsDiver(target);
         Log(what, target, redirect);
@@ -46,7 +48,7 @@ internal static class CameraGuardChangeTarget
 {
     private static void Prefix(ref Transform __0)
     {
-        if (CoopCamera.AnchorTransform != null && __0 != null && __0.Pointer == CoopCamera.AnchorTransform.Pointer)
+        if (CoopCamera.AnchorTransform != null && __0 != null && __0.Ptr() == CoopCamera.AnchorTransform.Ptr())
             return; // the mod's own call
         CameraGuard.Redirect("change target", ref __0);
     }

@@ -25,9 +25,9 @@ internal static class DiveEntryRecorder
         }
         if (p1 == null || SecondDiver.IsPlayer2(p1))
             return;
-        if (p1.Pointer != _diver)
+        if (p1.Ptr() != _diver)
         {
-            _diver = p1.Pointer;
+            _diver = p1.Ptr();
             _startedAt = Time.realtimeSinceStartup;
             _until = _startedAt + 20f;
             _lastClip = null;

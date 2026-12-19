@@ -14,7 +14,7 @@ internal static class HitTrace
     internal static bool IsP2Breath(PlayerBreathHandler h) => h != null;
 
     internal static string Who(PlayerBreathHandler h) =>
-        h != null && SecondDiver.Player2 != null && h.Pointer == SecondDiver.Player2.BreathHandler?.Pointer ? "P2" : "P1";
+        h != null && SecondDiver.Player2 != null && h.Ptr() == SecondDiver.Player2.BreathHandler?.Ptr() ? "P2" : "P1";
 
     internal static bool IsP2Panel(PlayerStateInfoPanelUI ui) => ui != null;
 

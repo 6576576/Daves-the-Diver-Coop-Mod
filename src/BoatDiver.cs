@@ -28,7 +28,7 @@ internal static class BoatDiver
                 Remove("scene changed");
                 _source = null;
             }
-            var wanted = P2Keys.Joined && SecondDiver.Player2 == null && !SushiCoop.InRestaurant;
+            var wanted = P2Keys.Joined && SecondDiver.Player2 == null && !SushiCoop.InRestaurant && !FarmCoop.InFarm;
             if (!wanted)
             {
                 Remove(P2Keys.Joined ? "not a boat scene" : "player 2 left");
@@ -104,7 +104,7 @@ internal static class BoatDiver
 
     // After Dave's animation has picked this frame's pictures: show the same
     // pictures (in purple) on the copy, so it walks, turns and idles with him.
-    private static Il2CppArrayBase<Component> _from, _to;
+    private static Component[] _from, _to;
 
     internal static void LateTick()
     {
@@ -134,7 +134,7 @@ internal static class BoatDiver
                 b.flipX = a.flipX;
                 b.flipY = a.flipY;
                 // Parts inside Dave follow his pose; Dave himself is placed below.
-                if (a.transform.Pointer != _source.Pointer)
+                if (a.transform.Ptr() != _source.Ptr())
                 {
                     b.transform.localPosition = a.transform.localPosition;
                     b.transform.localRotation = a.transform.localRotation;

@@ -64,7 +64,7 @@ internal static class TraceAimAxisMousePatch
                 Plugin.Logger.LogInfo(
                     $"Mouse-aim workaround P1: direction={direction} keyboardMouse={__instance.IsKeyboardMouse()} " +
                     $"scheme={DescribeScheme(__instance)} recentDevice={__instance.inputAsset?.recentDevice?.name} " +
-                    $"sameAssetAsP2={__instance.inputAsset?.Pointer == SecondDiver.Player2?.inputAsset?.Pointer}");
+                    $"sameAssetAsP2={__instance.inputAsset?.Ptr() == SecondDiver.Player2?.inputAsset?.Ptr()}");
             }
         }
         catch (System.Exception exception)

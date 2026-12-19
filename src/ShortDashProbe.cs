@@ -28,9 +28,9 @@ internal static class ShortDashProbe
             var target = action.Target;
             if (target == null)
                 return "static";
-            if (mine != null && target.Pointer == mine.Pointer)
+            if (mine != null && target.Ptr() == mine.Ptr())
                 return "own";
-            if (other != null && target.Pointer == other.Pointer)
+            if (other != null && target.Ptr() == other.Ptr())
                 return "OTHER DIVER";
             return target.GetIl2CppType().Name;
         }
@@ -40,38 +40,22 @@ internal static class ShortDashProbe
         }
     }
 
-    // Raw values the game's short-dash check reads (offsets from the game code).
+    // State values the game's short-dash check reads.
     internal static string Raw(PlayerCharacter p)
     {
         if (p == null)
             return "none";
         try
         {
-            var b = p.Pointer;
-            string TypeAt(int offset)
-            {
-                var ptr = Marshal.ReadIntPtr(b, offset);
-                if (ptr == IntPtr.Zero)
-                    return "null";
-                return new Il2CppSystem.Object(ptr).GetIl2CppType().Name;
-            }
-            var settings = Marshal.ReadIntPtr(b, 0x78);
-            var threshold = settings == IntPtr.Zero ? float.NaN : BitConverter.Int32BitsToSingle(Marshal.ReadInt32(settings, 0x24));
-            float F(int o) => BitConverter.Int32BitsToSingle(Marshal.ReadInt32(b, o));
-            var act = Marshal.ReadIntPtr(b, 0x1d8);
-            var actTarget = "none";
-            if (act != IntPtr.Zero)
-            {
-                var target = new Il2CppSystem.Delegate(act).Target;
-                if (target == null) actTarget = "static";
-                else if (target.Pointer == p.Pointer) actTarget = "this diver";
-                else if (SecondDiver.Player1 != null && target.Pointer == SecondDiver.Player1.Pointer) actTarget = "PLAYER 1";
-                else if (SecondDiver.Player2 != null && target.Pointer == SecondDiver.Player2.Pointer) actTarget = "PLAYER 2";
-                else actTarget = target.GetIl2CppType().Name;
-            }
-            return $"actionTarget={actTarget} i358={Marshal.ReadInt32(b, 0x358)} b168={Marshal.ReadByte(b, 0x168)} b3a0={Marshal.ReadByte(b, 0x3a0)} i1b0={Marshal.ReadInt32(b, 0x1b0)} " +
-                   $"f1cc={F(0x1cc):F2} v208=({F(0x208):F2},{F(0x20c):F2}) b394={Marshal.ReadByte(b, 0x394)} threshold={threshold:F2} " +
-                   $"action1d8={TypeAt(0x1d8)} c0={TypeAt(0xc0)} c8={TypeAt(0xc8)} subHelperUsing={p.IsSubHelperUsing}";
+            var act = p.ShortDashAbilityAction;
+            var actTarget = act == null ? "none"
+                : act.Target == null ? "static"
+                : ReferenceEquals(act.Target, p) ? "this diver"
+                : ReferenceEquals(act.Target, SecondDiver.Player1) ? "PLAYER 1"
+                : ReferenceEquals(act.Target, SecondDiver.Player2) ? "PLAYER 2"
+                : act.Target.GetType().Name;
+            return $"actionTarget={actTarget} locomotion={p.IsLocomotion} state={p.CurrentSubSMBState} " +
+                   $"actionLock={p.IsActionLock} moveLock={p.IsMoveLocked} subHelperUsing={p.IsSubHelperUsing}";
         }
         catch (Exception exception)
         {

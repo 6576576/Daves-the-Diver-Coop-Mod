@@ -24,9 +24,9 @@ internal static class NightBox
             _hidden.Clear();
             return;
         }
-        if (p2.Pointer != _diver)
+        if (p2.Ptr() != _diver)
         {
-            _diver = p2.Pointer;
+            _diver = p2.Ptr();
             _hidden.Clear();
             _next = 0f;
         }
@@ -39,7 +39,7 @@ internal static class NightBox
             for (var i = 0; i < renderers.Length; i++)
             {
                 var r = renderers[i]?.TryCast<Renderer>();
-                if (r == null || !r.enabled || _hidden.Contains(r.Pointer))
+                if (r == null || !r.enabled || _hidden.Contains(r.Ptr()))
                     continue;
                 // Only flat pictures; ropes, trails and particles can be long.
                 var kind = r.GetIl2CppType().Name;
@@ -49,7 +49,7 @@ internal static class NightBox
                 if (Mathf.Max(size.x, size.y) < MaxSize)
                     continue;
                 r.enabled = false;
-                _hidden.Add(r.Pointer);
+                _hidden.Add(r.Ptr());
                 Plugin.Logger.LogInfo($"Player 2: hid oversized picture '{r.name}' ({r.GetIl2CppType().Name}, {size.x:F1} x {size.y:F1}) - night darkness copy");
             }
         }

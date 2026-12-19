@@ -139,6 +139,22 @@ internal static class CoopTest
                 Plugin.Logger.LogInfo($"Test mode: boat dive/start triggers: {names}");
             }
             catch { }
+            if (_navLobbyTries >= 2 || (best.DisableButton != null && best.DisableButton.activeSelf) ||
+                (SingletonNoMono<DayManager>.Instance != null && SingletonNoMono<DayManager>.Instance.IsEvening))
+            {
+                Plugin.Logger.LogInfo($"Test mode: boat -> building map layers & entering dive directly (try={_navLobbyTries})");
+                best.BuildMapLayerDataBeforeStartGame(null);
+                var firstId = SingletonNoMono<SceneContext>.Instance.GetFirstSceneId();
+                var gs = Singleton<DataManager>.Instance.GetScene(firstId);
+                var loader = (Instance(typeof(GlobalSceneLoader)) as GlobalSceneLoader)?.sceneLoader
+                             ?? Object.FindFirstObjectByType<SceneLoader>();
+                if (gs != null && loader != null)
+                {
+                    Plugin.Logger.LogInfo($"Test mode: boat -> GoToLevelScene({gs.SceneName})");
+                    loader.GoToLevelScene(gs.SceneName, SceneTransitionType.IngameMove);
+                    return true;
+                }
+            }
             _divePanel = best;
             _holdUntil = Time.realtimeSinceStartup + Mathf.Max(1f, best.startGameConfirmTime) + 2f;
             Plugin.Logger.LogInfo($"Test mode: boat -> holding the dive button ({best.gameObject.name}, active={best.gameObject.activeInHierarchy}, hold {best.startGameConfirmTime:F1} s)");
@@ -226,6 +242,25 @@ internal static class CoopTest
                 }
                 Plugin.Logger.LogInfo($"Test mode: boat -> dive area {dive}");
                 loader.GoToInGameEntry(dive, (SceneTransitionType)0, false);
+            }
+            else if (_navTitleDone && scene != "DR_Title" && scene != "DR_Logo" && scene != "DR_Lobby" &&
+                     !scene.StartsWith("Empty", StringComparison.OrdinalIgnoreCase) &&
+                     !_navLobbyDone && since > 8f && Object.FindFirstObjectByType<PlayerCharacter>() == null)
+            {
+                var loader = (Instance(typeof(GlobalSceneLoader)) as GlobalSceneLoader)?.sceneLoader
+                             ?? Object.FindFirstObjectByType<SceneLoader>();
+                if (loader != null)
+                {
+                    _navSceneAt = Time.realtimeSinceStartup + 30f; // don't re-trigger while loading
+                    var dm = SingletonNoMono<DayManager>.Instance;
+                    if (dm != null && (int)dm.CurrentTimeState >= (int)DayTimeState.Jungle_Day)
+                    {
+                        Plugin.Logger.LogInfo($"Test mode: switching DayTimeState {dm.CurrentTimeState} -> Morning before DR_Lobby");
+                        dm.CurrentTimeState = DayTimeState.Morning;
+                    }
+                    Plugin.Logger.LogInfo($"Test mode: save loaded into '{scene}' instead of boat; travelling to DR_Lobby");
+                    loader.GoToLobbyEntry();
+                }
             }
         }
         catch (Exception exception)
@@ -368,6 +403,11 @@ internal static class CoopTest
     {
         if (_autoRun == null || !_autoRun.Value || _autoMutationPending)
             return;
+        if (CoopExtendedTests.TryStart(_autoQuit.Value))
+        {
+            _autoDone = true;
+            return;
+        }
         _autoDone = true;
         if (_autoQuit.Value)
         {
@@ -759,6 +799,34 @@ internal static class CoopTest
         var skills = _fish.cachedRuntimeSkillMgr;
         if (skills == null)
         {
+            // Creatures that use QTEAble (e.g. Sawtooth Shark) or Biteable
+            // (e.g. Whitetip Reefshark) don't have a RuntimeSkillManager.
+            var qte = _fishObj.GetComponentInChildren<QTEAble>(true);
+            if (qte != null)
+            {
+                _fishObj.transform.position = target.transform.position + new Vector3(1.2f, 0f, 0f);
+                qte.isQteReadyed = true;
+                qte.isOnFlaged = true;
+                qte.cooltimerAfter.SetOn();
+                qte.OnQTE(target.transform);
+                _forced = true;
+                _skillInfo = $"forced QTEAble on {(target == p2 ? "P2" : "P1")}";
+                return true;
+            }
+            var bite = _fishObj.GetComponentInChildren<DR.AI.Biteable>(true);
+            if (bite != null)
+            {
+                _fishObj.transform.position = target.transform.position + new Vector3(1.2f, 0f, 0f);
+                var col = target.GetComponentInChildren<Collider2D>();
+                if (col != null)
+                {
+                    bite.IsQTEReady = true;
+                    bite.OnTriggerEnter2D(col);
+                    _forced = true;
+                    _skillInfo = $"forced Biteable on {(target == p2 ? "P2" : "P1")}";
+                    return true;
+                }
+            }
             _skillInfo = "no skill manager";
             return false; // may still be setting up; retried until 4 s
         }
@@ -886,7 +954,7 @@ internal static class CoopTest
             var nearestName = "-";
             foreach (var f in Object.FindObjectsByType<DR.AI.SABaseFishSystem>(FindObjectsSortMode.None))
             {
-                if (f == null || !f.isActiveAndEnabled || (_fish != null && f.Pointer == _fish.Pointer))
+                if (f == null || !f.isActiveAndEnabled || (_fish != null && f.Ptr() == _fish.Ptr()))
                     continue;
                 var d = Vector2.Distance(f.transform.position, at);
                 if (d < nearest)
@@ -966,7 +1034,7 @@ internal static class CoopTest
             problems.Add("P2 was grabbed (grabs on P2 should be skipped)");
         if (_case.TargetP2 && !_mutation)
         {
-            var held = _events.Exists(e => e.Contains("P2 held by"));
+            var held = _events.Exists(e => e.Contains("(mod grab,"));
             var skippedOnP2 = _events.Exists(e => e.Contains("skipped (aimed at P2)"));
             if (held)
             {

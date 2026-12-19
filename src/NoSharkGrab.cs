@@ -23,8 +23,8 @@ internal static class NoSharkGrab
     {
         _enabled = config.Bind("Coop", "DisableSharkGrabs", true,
             "While player 2 is in the dive: skip grabs aimed at player 2, and all grabs by creatures on GrabBlockList.");
-        _blockList = config.Bind("Coop", "GrabBlockList", "Saw",
-            "Comma-separated parts of creature names whose grabs are skipped for both players (e.g. Saw, Eel).");
+        _blockList = config.Bind("Coop", "GrabBlockList", "",
+            "Comma-separated parts of creature names whose grabs are skipped for both players (empty = all sharks can grab both divers).");
     }
 
     internal static bool Blocked(string fish)
@@ -159,10 +159,10 @@ internal static class NoSharkGrab
             var owner = runner?.skillManager?.GetOwner;
             if (owner == null)
                 return (null, false);
-            if (!start && _decided.TryGetValue(owner.Pointer, out var known) && known.until >= Time.time)
+            if (!start && _decided.TryGetValue(owner.Ptr(), out var known) && known.until >= Time.time)
                 return (FishName(owner), known.onP2);
             var onP2 = CloserToPlayer2(owner);
-            _decided[owner.Pointer] = (onP2, Time.time + 8f);
+            _decided[owner.Ptr()] = (onP2, Time.time + 8f);
             return (FishName(owner), onP2);
         }
         catch

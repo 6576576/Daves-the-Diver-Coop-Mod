@@ -60,8 +60,8 @@ internal static class ActionCallbacks
             try
             {
                 var current = saved.Action.onCallback;
-                var currentPointer = current?.Pointer ?? IntPtr.Zero;
-                var savedPointer = saved.Callback?.Pointer ?? IntPtr.Zero;
+                var currentPointer = current?.Ptr() ?? IntPtr.Zero;
+                var savedPointer = saved.Callback?.Ptr() ?? IntPtr.Zero;
                 if (currentPointer == savedPointer)
                     continue;
                 saved.Action.onCallback = saved.Callback;

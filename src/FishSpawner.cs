@@ -164,7 +164,7 @@ internal static class FishSpawner
             // The spawner always makes its whole group; a single fish picked out
             // of a group (e.g. the humphead parrotfish in its school) is copied directly.
             var groupPrefab = pickAllocator != null ? pickAllocator.FishPrefabOrGroup : null;
-            if (pickAllocator != null && (groupPrefab == null || groupPrefab.Pointer == pickPrefab.Pointer))
+            if (pickAllocator != null && (groupPrefab == null || groupPrefab.Ptr() == pickPrefab.Ptr()))
                 instance = pickAllocator.DoInstanceFishOrGroup(pickPrefab, null, false);
         }
         catch (Exception exception)
@@ -197,7 +197,7 @@ internal static class FishSpawner
         return list;
     }
 
-    private static FishAllocator AnyAllocator(Il2CppReferenceArray<Object> found)
+    private static FishAllocator AnyAllocator(Object[] found)
     {
         for (var i = 0; i < found.Length; i++)
         {
@@ -221,16 +221,15 @@ internal static class FishSpawner
             {
                 Plugin.Logger.LogInfo("Fish catalogue: reading the game's asset catalogue...");
                 _catalogue = new List<string>();
-                var locators = Addressables.ResourceLocators.Cast<Il2CppSystem.Collections.IEnumerable>().GetEnumerator();
-                while (locators.MoveNext())
+                foreach (var locator in Addressables.ResourceLocators)
                 {
-                    var locator = locators.Current?.TryCast<IResourceLocator>();
                     if (locator == null)
                         continue;
-                    var keys = locator.Keys.Cast<Il2CppSystem.Collections.IEnumerable>().GetEnumerator();
-                    while (keys.MoveNext() && _catalogue.Count < 50000)
+                    foreach (var key in locator.Keys)
                     {
-                        var k = keys.Current?.ToString();
+                        if (_catalogue.Count >= 50000)
+                            break;
+                        var k = key?.ToString();
                         if (k == null)
                             continue;
                         var file = k.Substring(k.LastIndexOf('/') + 1);
@@ -257,7 +256,7 @@ internal static class FishSpawner
                 Plugin.Logger.LogInfo($"Fish catalogue: nothing named like \"{want}\"");
                 return null;
             }
-            var handle = Addressables.LoadAssetAsync<GameObject>(new Il2CppSystem.Object(IL2CPP.ManagedStringToIl2Cpp(best)));
+            var handle = Addressables.LoadAssetAsync<GameObject>(best);
             var prefab = handle.WaitForCompletion();
             Plugin.Logger.LogInfo($"Fish catalogue: loaded \"{best}\" -> {(prefab != null ? prefab.name : "nothing")}");
             if (prefab == null || prefab.GetComponentInChildren<DR.AI.FishAISystem>(true) == null)
@@ -284,7 +283,7 @@ internal static class FishSpawner
         try
         {
             var first = allocator.GetFirstFishPrefab;
-            if (first != null && (list.Count == 0 || first.Pointer != list[0].Pointer))
+            if (first != null && (list.Count == 0 || first.Ptr() != list[0].Ptr()))
                 list.Add(first);
         }
         catch { }

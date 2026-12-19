@@ -30,7 +30,7 @@ internal static class P2Grab
     private const float DrainPerSecond = 0.03f; // of the full tank
     private const float MaxHold = 8f;
 
-    internal static bool Held => (object)_creature != null;
+    internal static bool Held => _creature != null;
     internal static bool Enabled => _enabled != null && _enabled.Value;
 
     // The creature's own result triggers (from its mash prompt), so it plays
@@ -52,7 +52,7 @@ internal static class P2Grab
         try
         {
             var t = c.GetComponentInParent<DR.AI.FishAISystem>(true)?.transform ?? c.transform.root;
-            return t != null && t.Pointer == _creature.Pointer;
+            return t != null && t.Ptr() == _creature.Ptr();
         }
         catch { return false; }
     }
@@ -94,6 +94,7 @@ internal static class P2Grab
             }
         }
         catch (Exception exception) { Plugin.Logger.LogInfo($"P2 grab: bite end failed ({exception.Message})"); }
+        QteRedirect.FinishOnP2(_creature, escaped);
         _resultAnimator = null;
         _successTrigger = _failTrigger = null;
     }
@@ -369,15 +370,15 @@ internal static class P2Struggle
         var p2 = SecondDiver.Player2;
         // The game's struggle on player 2 brings its mash bar (which takes
         // player 1's controls) and hides the HUD: the mod's grab does it instead.
-        if (p2 != null && __instance != null && __instance.Pointer == p2.Pointer && P2Grab.Enabled && !NoSharkGrab.TestOff)
+        if (p2 != null && __instance != null && __instance.Ptr() == p2.Ptr() && P2Grab.Enabled && !NoSharkGrab.TestOff)
         {
             Plugin.Logger.LogInfo($"Grab struggle on player 2 by '{__0}' skipped (the mod runs player 2's grab)");
             CoopTest.Record($"game struggle on P2 skipped ({__0})");
             return false;
         }
-        if (p1 != null && __instance != null && __instance.Pointer == p1.Pointer)
+        if (p1 != null && __instance != null && __instance.Ptr() == p1.Ptr())
             P2Grab.LearnAnimation(__0);
-        Plugin.Logger.LogInfo($"Grab struggle started on {(p1 != null && __instance != null && __instance.Pointer == p1.Pointer ? "player 1" : "player 2")} (by '{__0}', p2Turn={SecondDiver.InPlayer2Turn})");
+        Plugin.Logger.LogInfo($"Grab struggle started on {(p1 != null && __instance != null && __instance.Ptr() == p1.Ptr() ? "player 1" : "player 2")} (by '{__0}', p2Turn={SecondDiver.InPlayer2Turn})");
         return true;
     }
 }

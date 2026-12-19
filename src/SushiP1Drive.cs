@@ -25,6 +25,7 @@ internal static class SushiP1Drive
     // Dave map action -> restaurant interaction (StaffDave.OnDirectHandler).
     private static readonly (string action, SushiBarInteraction kind)[] ActionMap =
     {
+        ("Sushi_QTE", SushiBarInteraction.QTE),
         ("Sushi_Serve", SushiBarInteraction.Serve),
         ("Sushi_Trash", SushiBarInteraction.Trash),
         ("Sushi_CleanLeft", SushiBarInteraction.CleanLeft),
@@ -67,7 +68,7 @@ internal static class SushiP1Drive
     {
         if (_keys == null)
             LoadKeys();
-        if (_for == null || _for.Pointer != p1.Pointer)
+        if (_for == null || _for.Ptr() != p1.Ptr())
         {
             _for = p1;
             _handler = p1.GetComponentInChildren<SushiBarPlayerHanlder>(true);
@@ -111,6 +112,8 @@ internal static class SushiP1Drive
     private static void Drive(StaffDave p1)
     {
         if (!KeyboardFilter.GameIsForeground)
+            return;
+        if (SushiParallelQTE.Player1Active)
             return;
         var move = SushiCoop.Player1Cleaning ? Vector2.zero : Move();
         try
@@ -174,6 +177,10 @@ internal static class SushiP1Drive
         var stop = Edge("Sushi_Trash");
         SushiCoop.Player1CleanStep(left, right, stop);
     }
+
+    internal static bool ActionEdge(string action) => Edge(action);
+    internal static bool ActionDown(string action) => Down(action);
+    internal static Vector2 CurrentMove() => Move();
 
     private static bool Edge(string action)
     {

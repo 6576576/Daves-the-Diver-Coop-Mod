@@ -53,8 +53,17 @@ internal static class SushiCoop
                 if (Time.realtimeSinceStartup < _nextSearch)
                     return;
                 _nextSearch = Time.realtimeSinceStartup + 1f;
-                _staff = Object.FindFirstObjectByType<SushiBarStaffManagerImpl>();
-                _p1 = _staff?.Dave;
+                _staff = null;
+                _p1 = null;
+                foreach (var mgr in Object.FindObjectsByType<SushiBarStaffManagerImpl>(FindObjectsSortMode.None))
+                {
+                    if (mgr != null && mgr.Dave != null)
+                    {
+                        _staff = mgr;
+                        _p1 = mgr.Dave;
+                        break;
+                    }
+                }
                 if (_p1 == null)
                     return;
                 Plugin.Logger.LogInfo($"Sushi bar: found the restaurant Dave ({_p1.name}) in scene {scene}");
@@ -65,9 +74,10 @@ internal static class SushiCoop
                 return;
             KeepPlayerOneTheDave();
             TickModal();
+            SushiParallelQTE.Tick();
             P2VirtualPad.Tick();
             SushiP1Drive.Tick(_p1, _modal != SushiBarInteraction.None);
-            if (_modal == SushiBarInteraction.None)
+            if (_modal == SushiBarInteraction.None && !SushiParallelQTE.Player2Active)
                 Drive();
         }
         catch (Exception exception)
@@ -112,11 +122,11 @@ internal static class SushiCoop
             catch (Exception exception) { Plugin.Logger.LogWarning($"Sushi bar: own carried dish: {exception.Message}"); }
             try { _p2.m_InteractionList = new Il2CppSystem.Collections.Generic.List<IStaffDaveInteraction>(); }
             catch (Exception exception) { Plugin.Logger.LogWarning($"Sushi bar: own interaction list: {exception.Message}"); }
-            Plugin.Logger.LogInfo($"Sushi bar: copy has own dish={(_p2.PickupRecipeID?.Pointer != _p1.PickupRecipeID?.Pointer)} " +
-                                  $"own list={(_p2.m_InteractionList?.Pointer != _p1.m_InteractionList?.Pointer)} " +
-                                  $"own action UI={(_p2.m_ActionInfoUI?.Pointer != _p1.m_ActionInfoUI?.Pointer)}");
+            Plugin.Logger.LogInfo($"Sushi bar: copy has own dish={(_p2.PickupRecipeID?.Ptr() != _p1.PickupRecipeID?.Ptr())} " +
+                                  $"own list={(_p2.m_InteractionList?.Ptr() != _p1.m_InteractionList?.Ptr())} " +
+                                  $"own action UI={(_p2.m_ActionInfoUI?.Ptr() != _p1.m_ActionInfoUI?.Ptr())}");
             Plugin.Logger.LogInfo($"Sushi bar: copy set-up data={(_p2.m_Data != null)} progress={(_p2.m_ProgressData != null)} " +
-                                  $"moveValue={(_p2._daveMoveValue != null)} sharedWithP1={(_p2._daveMoveValue?.Pointer == _p1._daveMoveValue?.Pointer)}");
+                                  $"moveValue={(_p2._daveMoveValue != null)} sharedWithP1={(_p2._daveMoveValue?.Ptr() == _p1._daveMoveValue?.Ptr())}");
             _p2Handler = copy.GetComponentInChildren<SushiBarPlayerHanlder>(true);
             if (_p2Handler != null)
             {
@@ -132,7 +142,7 @@ internal static class SushiCoop
             }
             _guardUntil = Time.realtimeSinceStartup + 5f;
             Plugin.Logger.LogInfo($"Sushi bar: player 2 Dave spawned at {copy.transform.position}; handler={(_p2Handler != null)} " +
-                                  $"handlerStaffIsP2={(_p2Handler?.m_Staff?.Pointer == _p2?.Pointer)}");
+                                  $"handlerStaffIsP2={(_p2Handler?.m_Staff?.Ptr() == _p2?.Ptr())}");
             Describe(copy);
         }
         catch (Exception exception)
@@ -151,7 +161,7 @@ internal static class SushiCoop
         try
         {
             var current = _staff.m_Dave;
-            if (current != null && current.Pointer == _p2.Pointer)
+            if (current != null && current.Ptr() == _p2.Ptr())
             {
                 _staff.m_Dave = _p1;
                 if (_guardLogs++ < 5)
@@ -191,7 +201,7 @@ internal static class SushiCoop
         {
             _nextLog = Time.realtimeSinceStartup + 3f;
             Plugin.Logger.LogInfo($"Sushi bar: P2 at {_p2.transform.position} move={move} handlerDir={_p2Handler.m_MoveDirection} " +
-                                  $"next={_p2Handler.m_NextMovePosition} | P1 at {_p1.transform.position} | game's Dave={(_staff?.m_Dave?.Pointer == _p1.Pointer ? "player 1" : "other")}");
+                                  $"next={_p2Handler.m_NextMovePosition} | P1 at {_p1.transform.position} | game's Dave={(_staff?.m_Dave?.Ptr() == _p1.Ptr() ? "player 1" : "other")}");
         }
     }
 
@@ -242,9 +252,10 @@ internal static class SushiCoop
 
     private static bool Run(SushiBarInteraction kind, bool pressed, P2Keys.Action key)
     {
-        // Only one mini-game / conversation screen can run at a time: while
-        // player 1 has one (or the clean screen) open, player 2 can't start one.
-        if (pressed && (kind == SushiBarInteraction.QTE || kind == SushiBarInteraction.Talk || kind == SushiBarInteraction.Special)
+        // Allow concurrent mini-games (SushiParallelQTE intercepts QTEController.Execute
+        // when another mini-game, clean screen, or dialogue is already open). Only block
+        // opening a second simultaneous Talk / Special modal when one is already open.
+        if (pressed && (kind == SushiBarInteraction.Talk || kind == SushiBarInteraction.Special)
             && OtherScreenOpen(out var what))
         {
             if (_actionLogs++ < 200)
@@ -252,6 +263,7 @@ internal static class SushiCoop
             return false;
         }
         var ok = false;
+        var parallelBefore = SushiParallelQTE.Player2Active;
         BeginTurn();
         try
         {
@@ -265,9 +277,10 @@ internal static class SushiCoop
         {
             EndTurn();
         }
-        if (ok && pressed && _clean.active)
+        var startedParallel = !parallelBefore && SushiParallelQTE.Player2Active;
+        if (ok && pressed && (_clean.active || startedParallel))
         {
-            // cleaning is handled by the mod (see CleanTick), nobody gets locked
+            // cleaning / parallel mini-game is handled by the mod, nobody gets locked
         }
         else if (ok && pressed && (kind == SushiBarInteraction.QTE || kind == SushiBarInteraction.Talk || kind == SushiBarInteraction.Special
                               || kind == SushiBarInteraction.CleanLeft || kind == SushiBarInteraction.CleanRight))
@@ -288,15 +301,25 @@ internal static class SushiCoop
     private static Vector3 _p1AtModal;
     private static SushiBarQTECleanPanel _cleanPanel;
 
+    internal static bool CleanPanelOpen()
+    {
+        try
+        {
+            if (_cleanPanel == null)
+                _cleanPanel = Object.FindFirstObjectByType<SushiBarQTECleanPanel>(FindObjectsInactive.Include);
+            return _cleanPanel != null && _cleanPanel.IsOpened;
+        }
+        catch { return false; }
+    }
+
     private static bool OtherScreenOpen(out string what)
     {
         what = "";
         try
         {
             if (SushiBar.QTE.QTEController.IsPlaying()) { what = "a mini-game"; return true; }
-            if (_cleanPanel == null)
-                _cleanPanel = Object.FindFirstObjectByType<SushiBarQTECleanPanel>(FindObjectsInactive.Include);
-            if (_cleanPanel != null && _cleanPanel.IsOpened) { what = "player 1's cleaning"; return true; }
+            if (Singleton<DialogueManager>.hasInstance && Singleton<DialogueManager>.Instance.IsPlaying) { what = "a dialogue"; return true; }
+            if (CleanPanelOpen()) { what = "player 1's cleaning"; return true; }
         }
         catch
         {
@@ -499,8 +522,12 @@ internal static class SushiCoop
             try { _staff.m_Dave = _p1; } catch { }
     }
 
+    internal static void BeginTurnExternal() => BeginTurn();
+    internal static void EndTurnExternal() => EndTurn();
+
     internal static void Despawn(string why)
     {
+        SushiParallelQTE.Reset();
         if (_p2 == null)
             return;
         _modal = SushiBarInteraction.None;

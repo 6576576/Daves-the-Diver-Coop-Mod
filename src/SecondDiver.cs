@@ -33,7 +33,7 @@ internal static class SecondDiver
 
     internal static string Status => _status;
     internal static bool IsPlayer2(PlayerCharacter character) =>
-        _p2Pointer != IntPtr.Zero && character != null && character.Pointer == _p2Pointer;
+        _p2Pointer != IntPtr.Zero && character != null && character.Ptr() == _p2Pointer;
     internal static PlayerCharacter Player2 => _p2;
     internal static PlayerCharacter Player1 => _p1;
 
@@ -73,7 +73,7 @@ internal static class SecondDiver
         {
             p1 = null;
         }
-        if (p1 == null || p1.Pointer == _p2Pointer)
+        if (p1 == null || p1.Ptr() == _p2Pointer)
         {
             _status = _p2 == null ? "waiting for a dive" : _status;
             return;
@@ -255,7 +255,7 @@ internal static class SecondDiver
                 $"keys={P2Keys.Move} camera=[{CoopCamera.Describe()}] state=[{DescribeState(_p2)}] locked={_p2.IsMoveLocked} vel={_p2.GetComponent<Rigidbody2D>()?.velocity} | " +
                 $"P1 pos={_p1.transform.position} move={_p1.moveInput} locked={_p1.IsMoveLocked} " +
                 $"input={DescribeInputTarget()} " +
-                $"igmPlayerIsP1={InGameManager.TryGetPlayerCharacter?.Pointer == _p1.Pointer}");
+                $"igmPlayerIsP1={InGameManager.TryGetPlayerCharacter?.Ptr() == _p1.Ptr()}");
         }
     }
 
@@ -296,10 +296,10 @@ internal static class SecondDiver
             _p2 = clone.GetComponent<PlayerCharacter>();
             if (_p2 == null)
                 throw new InvalidOperationException("clone has no PlayerCharacter");
-            _p2Pointer = _p2.Pointer;
+            _p2Pointer = _p2.Ptr();
 
             _p2Handler = cloneHandler;
-            _p2HandlerPointer = _p2Handler?.Pointer ?? IntPtr.Zero;
+            _p2HandlerPointer = _p2Handler?.Ptr() ?? IntPtr.Zero;
             Plugin.Logger.LogInfo(
                 $"Clone state: initialized={_p2.IsInitialized} handlerEnabled={_p2Handler?.enabled} " +
                 $"input={DescribeInputTarget()}");
@@ -376,6 +376,7 @@ internal static class SecondDiver
                     RewireReferences(p1, clone, _p2);
             }
             P2Oxygen.Setup(p1, _p2);
+            P2FlashFix.Isolate(p1, _p2);
             ApplyCharms(_p2);
             SyncDashUI();
             _dashSyncAt = Time.realtimeSinceStartup + 1.5f;
@@ -429,7 +430,7 @@ internal static class SecondDiver
                 return;
             var current = asset.currentHandler;
             var takenByClone = current != null && _p2HandlerPointer != IntPtr.Zero &&
-                               current.Pointer == _p2HandlerPointer;
+                               current.Ptr() == _p2HandlerPointer;
             if (!takenByClone && !(force && current == null))
                 return;
             // Re-enabling player 1's receiver makes the game register it again
@@ -453,9 +454,9 @@ internal static class SecondDiver
             var current = _p1?.inputAsset?.currentHandler;
             if (current == null)
                 return "none";
-            if (current.Pointer == _p1.handler?.Pointer)
+            if (current.Ptr() == _p1.handler?.Ptr())
                 return "P1";
-            if (current.Pointer == _p2HandlerPointer)
+            if (current.Ptr() == _p2HandlerPointer)
                 return "P2-clone";
             return current.name;
         }
@@ -492,7 +493,7 @@ internal static class SecondDiver
         if (manager == null)
             return;
         var current = manager.playerCharacter;
-        if (current == null || current.Pointer != _p1.Pointer)
+        if (current == null || current.Ptr() != _p1.Ptr())
         {
             manager.playerCharacter = _p1;
             Plugin.Logger.LogWarning("InGameManager player was changed by the clone; restored player 1");
@@ -565,7 +566,7 @@ internal static class SecondDiver
 
     internal static void TracePhase(PlayerCharacter character, string phase)
     {
-        if (_p2Pointer == IntPtr.Zero || character == null || character.Pointer != _p2Pointer)
+        if (_p2Pointer == IntPtr.Zero || character == null || character.Ptr() != _p2Pointer)
             return;
         if (P2Keys.Move == Vector2.zero || _phaseLogs >= 120)
             return;
@@ -579,7 +580,7 @@ internal static class SecondDiver
 
     internal static void ApplyInput(PlayerCharacter character)
     {
-        if (_p2Pointer == IntPtr.Zero || character == null || character.Pointer != _p2Pointer)
+        if (_p2Pointer == IntPtr.Zero || character == null || character.Ptr() != _p2Pointer)
             return;
         // While aiming, Dave holds still and the stick only turns the aim
         // (otherwise the swim input kept pushing player 2 along).
@@ -661,7 +662,7 @@ internal static class SecondDiver
             var e1 = p1.effectHandler;
             var e2 = p2.effectHandler;
             var own = p2.GetComponentInChildren<CharacterEffectHandler>(true);
-            var shared = e1 != null && e2 != null && e1.Pointer == e2.Pointer;
+            var shared = e1 != null && e2 != null && e1.Ptr() == e2.Ptr();
             var foreign = e2 != null && !e2.transform.IsChildOf(p2.transform);
             Plugin.Logger.LogInfo($"Effects: P1 handler={e1?.name} P2 handler={e2?.name} shared={shared} notP2s={foreign} P2 has own={own != null}");
             if ((shared || foreign || e2 == null) && own != null)
@@ -709,10 +710,10 @@ internal static class SecondDiver
         var pointers = new System.Collections.Generic.HashSet<IntPtr>();
         foreach (var behaviour in mine)
             if (behaviour != null)
-                pointers.Add(behaviour.Pointer);
+                pointers.Add(behaviour.Ptr());
         var shared = 0;
         foreach (var behaviour in theirs)
-            if (behaviour != null && pointers.Contains(behaviour.Pointer))
+            if (behaviour != null && pointers.Contains(behaviour.Ptr()))
                 shared++;
         return shared;
     }
@@ -796,39 +797,30 @@ internal static class SecondDiver
         {
             if (component == null)
                 continue;
-            object managed;
-            try
-            {
-                managed = CastToManaged(component);
-            }
-            catch
-            {
-                managed = null;
-            }
-            var type = managed?.GetType();
-            if (type == null)
+            var type = component.GetType();
+            if (type.Namespace != null && (type.Namespace.StartsWith("UnityEngine") || type.Namespace.StartsWith("TMPro")))
                 continue;
-            foreach (var property in type.GetProperties(
-                         System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public))
+            const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+            for (var t = type; t != null && t != typeof(MonoBehaviour) && t != typeof(Component) && t != typeof(object); t = t.BaseType)
             {
-                if (!typeof(Object).IsAssignableFrom(property.PropertyType) || property.GetIndexParameters().Length > 0)
-                    continue;
-                if (type.GetField("NativeFieldInfoPtr_" + property.Name,
-                        System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic) == null)
-                    continue;
-                try
+                foreach (var field in t.GetFields(flags))
                 {
-                    if (property.GetValue(managed) is not Object value || value == null)
+                    if (!typeof(Object).IsAssignableFrom(field.FieldType))
                         continue;
-                    var target = value.TryCast<Component>()?.transform ?? value.TryCast<GameObject>()?.transform;
-                    if (target == null || !target.IsChildOf(p1Root.transform))
-                        continue;
-                    found++;
-                    Plugin.Logger.LogWarning(
-                        $"Clone {component.name}/{type.Name}.{property.Name} points at player 1's {target.name}");
-                }
-                catch
-                {
+                    try
+                    {
+                        if (field.GetValue(component) is not Object value || value == null)
+                            continue;
+                        var target = (value as Component)?.transform ?? (value as GameObject)?.transform;
+                        if (target == null || !target.IsChildOf(p1Root.transform))
+                            continue;
+                        found++;
+                        Plugin.Logger.LogWarning(
+                            $"Clone {component.name}/{type.Name}.{field.Name} points at player 1's {target.name}");
+                    }
+                    catch
+                    {
+                    }
                 }
             }
         }
@@ -848,72 +840,62 @@ internal static class SecondDiver
         var p1Root = p1.transform;
         var rewired = 0;
         var owners = 0;
+        const System.Reflection.BindingFlags flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
         foreach (var component in scanRoot.GetComponentsInChildren<Component>(true))
         {
             if (component == null)
                 continue;
-            object managed;
-            try
-            {
-                managed = CastToManaged(component);
-            }
-            catch
-            {
+            var type = component.GetType();
+            if (type.Namespace != null && (type.Namespace.StartsWith("UnityEngine") || type.Namespace.StartsWith("TMPro")))
                 continue;
-            }
-            var type = managed?.GetType();
-            if (type == null)
-                continue;
-            foreach (var property in type.GetProperties(
-                         System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public))
+            for (var t = type; t != null && t != typeof(MonoBehaviour) && t != typeof(Component) && t != typeof(object); t = t.BaseType)
             {
-                if (!property.CanWrite || property.GetIndexParameters().Length > 0 ||
-                    !typeof(Object).IsAssignableFrom(property.PropertyType))
-                    continue;
-                if (type.GetField("NativeFieldInfoPtr_" + property.Name,
-                        System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic) == null)
-                    continue;
-                try
+                foreach (var field in t.GetFields(flags))
                 {
-                    var value = property.GetValue(managed) as Object;
-                    if (value == null)
+                    if (field.IsInitOnly || !typeof(Object).IsAssignableFrom(field.FieldType))
+                        continue;
+                    try
                     {
-                        if (fillOwners &&
-                            (property.PropertyType == typeof(PlayerCharacter) || property.PropertyType == typeof(BaseCharacter)))
+                        var value = field.GetValue(component) as Object;
+                        if (value == null)
                         {
-                            property.SetValue(managed, Activator.CreateInstance(property.PropertyType, p2.Pointer));
-                            owners++;
-                            Plugin.Logger.LogInfo($"Owner set: {component.name}/{type.Name}.{property.Name} -> player 2");
-                        }
-                        continue;
-                    }
-                    var target = value.TryCast<Component>()?.transform ?? value.TryCast<GameObject>()?.transform;
-                    if (target == null || !target.IsChildOf(p1Root))
-                        continue;
-                    var path = RelativePath(p1Root, target);
-                    var counterpart = path.Length == 0 ? clone.transform : clone.transform.Find(path);
-                    if (counterpart == null)
-                    {
-                        Plugin.Logger.LogWarning($"No clone counterpart for {component.name}/{type.Name}.{property.Name} ({path})");
-                        continue;
-                    }
-                    IntPtr pointer;
-                    if (value.TryCast<GameObject>() != null)
-                        pointer = counterpart.gameObject.Pointer;
-                    else
-                    {
-                        var match = counterpart.GetComponent(value.GetIl2CppType());
-                        if (match == null)
+                            if (fillOwners &&
+                                (field.FieldType == typeof(PlayerCharacter) || field.FieldType == typeof(BaseCharacter)))
+                            {
+                                field.SetValue(component, p2);
+                                owners++;
+                                Plugin.Logger.LogInfo($"Owner set: {component.name}/{type.Name}.{field.Name} -> player 2");
+                            }
                             continue;
-                        pointer = match.Pointer;
+                        }
+                        var target = (value as Component)?.transform ?? (value as GameObject)?.transform;
+                        if (target == null || !target.IsChildOf(p1Root))
+                            continue;
+                        var path = RelativePath(p1Root, target);
+                        var counterpart = path.Length == 0 ? clone.transform : clone.transform.Find(path);
+                        if (counterpart == null)
+                        {
+                            Plugin.Logger.LogWarning($"No clone counterpart for {component.name}/{type.Name}.{field.Name} ({path})");
+                            continue;
+                        }
+                        Object replacement;
+                        if (value is GameObject)
+                            replacement = counterpart.gameObject;
+                        else
+                        {
+                            var match = counterpart.GetComponent(value.GetType()) ?? counterpart.GetComponent(field.FieldType);
+                            if (match == null || !field.FieldType.IsInstanceOfType(match))
+                                continue;
+                            replacement = match;
+                        }
+                        field.SetValue(component, replacement);
+                        rewired++;
+                        Plugin.Logger.LogInfo($"Rewired {component.name}/{type.Name}.{field.Name} -> clone {path}");
                     }
-                    property.SetValue(managed, Activator.CreateInstance(property.PropertyType, pointer));
-                    rewired++;
-                    Plugin.Logger.LogInfo($"Rewired {component.name}/{type.Name}.{property.Name} -> clone {path}");
-                }
-                catch (Exception exception)
-                {
-                    Plugin.Logger.LogWarning($"Rewire {type.Name}.{property.Name} failed: {exception.Message}");
+                    catch (Exception exception)
+                    {
+                        Plugin.Logger.LogWarning($"Rewire {type.Name}.{field.Name} failed: {exception.Message}");
+                    }
                 }
             }
         }
@@ -1405,7 +1387,7 @@ internal static class SecondDiver
             var arm = character?.RangeAttackArm;
             var guide = arm?.attackRangeObject;
             return $"harpoonGun={Where(harpoonGun)} gun={Where(gun)} arm={Where(arm?.gameObject)} guide={Where(guide)} " +
-                   $"armPlayerIsSelf={arm?.m_Player?.Pointer == character?.Pointer}";
+                   $"armPlayerIsSelf={arm?.m_Player?.Ptr() == character?.Ptr()}";
         }
         catch (Exception exception)
         {
@@ -1434,11 +1416,11 @@ internal static class SecondDiver
                 return "no harpoon handler";
             var projectile = handler.harpoonProjectile;
             var owner = projectile?.Owner;
-            return $"handler={Short(handler.Pointer)} projectile={Short(projectile?.Pointer)} " +
-                   $"projectileHandler={Short(projectile?.m_HarpoonHandler?.Pointer)} " +
+            return $"handler={Short(handler.Ptr())} projectile={Short(projectile?.Ptr())} " +
+                   $"projectileHandler={Short(projectile?.m_HarpoonHandler?.Ptr())} " +
                    $"owner={owner?.root?.name}/{owner?.name} ownerIsP1={owner != null && _p1 != null && owner.IsChildOf(_p1.transform)} " +
                    $"ownerIsP2={owner != null && _p2 != null && owner.IsChildOf(_p2.transform)} " +
-                   $"rope={Short(handler.harpoonRope?.Pointer)} projectileObject={Short(handler.m_ProjectileObject?.Pointer)}";
+                   $"rope={Short(handler.harpoonRope?.Ptr())} projectileObject={Short(handler.m_ProjectileObject?.Ptr())}";
         }
         catch (Exception exception)
         {
@@ -1516,7 +1498,7 @@ internal static class SecondDiver
         var camera = Object.FindFirstObjectByType<global::CameraManager>();
         Plugin.Logger.LogInfo(
             $"P1 aiming: aim={_p1.aimInput} aimRight={_p1.aimInputRight} action={_p1.PlayerActionState} " +
-            $"range={_p1.GetRangeActionState} armPlayerIsP1={_p1.RangeAttackArm?.m_Player?.Pointer == _p1.Pointer} " +
+            $"range={_p1.GetRangeActionState} armPlayerIsP1={_p1.RangeAttackArm?.m_Player?.Ptr() == _p1.Ptr()} " +
             $"cameraSecond={camera?.SecondTargetTransform?.name} cameraPrimary={camera?.PrimaryTargetTransform?.name} " +
             $"mouse={mouse.position.ReadValue()}");
     }
@@ -1549,7 +1531,7 @@ internal static class SecondDiver
     // cleanly, the game must not see player 2 as "the player" now.
     internal static void EnsurePlayerOneTurn(PlayerCharacter character)
     {
-        if (IsPlayer2(character) || _p1 == null || character.Pointer != _p1.Pointer || _swapDepth == 0)
+        if (IsPlayer2(character) || _p1 == null || character.Ptr() != _p1.Ptr() || _swapDepth == 0)
             return;
         _swapDepth = 0;
         if (_manager != null)
@@ -1600,21 +1582,7 @@ internal static class SecondDiver
         }
     }
 
-    private static object CastToManaged(Component component)
-    {
-        var classPtr = component.ObjectClass;
-        var il2cppType = Il2CppType.TypeFromPointer(classPtr);
-        var fullName = il2cppType.FullName;
-        foreach (var assembly in System.AppDomain.CurrentDomain.GetAssemblies())
-        {
-            var type = assembly.GetType(fullName) ?? assembly.GetType("Il2Cpp" + fullName);
-            if (type == null)
-                continue;
-            var constructor = type.GetConstructor(new[] { typeof(IntPtr) });
-            return constructor?.Invoke(new object[] { component.Pointer });
-        }
-        return null;
-    }
+    private static object CastToManaged(Component component) => component;
 
     private static void LogPlayerOneInput()
     {

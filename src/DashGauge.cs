@@ -24,7 +24,7 @@ internal static class DashGauge
         if (ui == null || p1 == null || p2 == null)
             return false;
         target = Player2Panel();
-        if (target == null || ui.Pointer == target.Pointer)
+        if (target == null || ui.Ptr() == target.Ptr())
             return false;
         if (SecondDiver.InPlayer2Turn)
         {

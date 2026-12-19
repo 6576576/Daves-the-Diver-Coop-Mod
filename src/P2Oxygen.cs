@@ -97,22 +97,21 @@ internal static class P2Oxygen
     private static void CopySimpleState(PlayerBreathHandler from, PlayerBreathHandler to)
     {
         var copied = new System.Collections.Generic.List<string>();
-        foreach (var property in typeof(PlayerBreathHandler).GetProperties(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public))
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.DeclaredOnly;
+        foreach (var field in typeof(PlayerBreathHandler).GetFields(flags))
         {
-            if (property.DeclaringType != typeof(PlayerBreathHandler) || !property.CanRead || !property.CanWrite)
+            if (field.FieldType != typeof(bool) && field.FieldType != typeof(float))
                 continue;
-            if (property.PropertyType != typeof(bool) && property.PropertyType != typeof(float))
-                continue;
-            if (Array.IndexOf(Skip, property.Name) >= 0)
+            if (Array.IndexOf(Skip, field.Name) >= 0)
                 continue;
             try
             {
-                var a = property.GetValue(from);
-                var b = property.GetValue(to);
+                var a = field.GetValue(from);
+                var b = field.GetValue(to);
                 if (Equals(a, b))
                     continue;
-                property.SetValue(to, a);
-                copied.Add($"{property.Name}={a}");
+                field.SetValue(to, a);
+                copied.Add($"{field.Name}={a}");
             }
             catch
             {
@@ -217,7 +216,7 @@ internal static class P2Oxygen
             {
                 _ending = true;
                 Plugin.Logger.LogInfo("Player 2 ran out of oxygen; ending the dive");
-                h1.SetHitHP(h1.HP + 10f, new Il2CppSystem.Nullable<Color>());
+                h1.SetHitHP(h1.HP + 10f, null);
             }
         }
         catch (Exception exception)
@@ -235,7 +234,7 @@ internal static class P2Oxygen
     {
         var ui = h2.PlayerStateInfoUI;
         var cooldown = p2.GetComponent<ShortDashAbility>()?.dashCooldown;
-        if (ui == null || cooldown == null || _panel == null || ui.gameObject.Pointer != _panel.Pointer)
+        if (ui == null || cooldown == null || _panel == null || ui.gameObject.Ptr() != _panel.Ptr())
             return;
         var duration = cooldown.Duration;
         var fill = cooldown.IsActive && duration > 0f ? Mathf.Clamp01(cooldown.Timer / duration) : 1f;

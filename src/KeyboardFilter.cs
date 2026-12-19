@@ -38,6 +38,8 @@ internal static class KeyboardFilter
 
     // Only pass keys while the game window is in front, so typing in other
     // programs never moves Dave.
+    private static readonly uint _selfPid = (uint)System.Diagnostics.Process.GetCurrentProcess().Id;
+
     internal static bool GameIsForeground
     {
         get
@@ -45,7 +47,7 @@ internal static class KeyboardFilter
             try
             {
                 GetWindowThreadProcessId(GetForegroundWindow(), out var pid);
-                return pid == (uint)Environment.ProcessId;
+                return pid == _selfPid;
             }
             catch
             {

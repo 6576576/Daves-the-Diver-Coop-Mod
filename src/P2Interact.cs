@@ -57,10 +57,10 @@ internal static class P2Interact
                     continue;
                 if (!Inside(gimmick, at2))
                     continue;
-                found.Add(gimmick.Pointer);
-                if (_mine.ContainsKey(gimmick.Pointer))
+                found.Add(gimmick.Ptr());
+                if (_mine.ContainsKey(gimmick.Ptr()))
                     continue;
-                _mine[gimmick.Pointer] = gimmick;
+                _mine[gimmick.Ptr()] = gimmick;
                 p2.EnqueueInteractObject(gimmick.Cast<IInteractionObject>());
                 try { gimmick.SetActive(true); } catch { }
                 if (_logged.Add(gimmick.name) && _logs++ < 40)

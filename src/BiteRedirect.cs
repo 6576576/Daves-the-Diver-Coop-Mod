@@ -16,7 +16,7 @@ internal static class BiteRedirect
 
     internal static bool Active => _onPlayer2.Count > 0 && SecondDiver.Player2 != null;
 
-    internal static bool Targets(Component fish) => fish != null && _onPlayer2.Contains(fish.Pointer);
+    internal static bool Targets(Component fish) => fish != null && _onPlayer2.Contains(fish.Ptr());
 
     internal static void Mark(Component fish, Collider2D other)
     {
@@ -28,16 +28,16 @@ internal static class BiteRedirect
             // Touching player 1 again: this fish's next bite is player 1's.
             var p1 = SecondDiver.Player1;
             if (p1 != null && other.transform.IsChildOf(p1.transform))
-                _onPlayer2.Remove(fish.Pointer);
+                _onPlayer2.Remove(fish.Ptr());
             return;
         }
-        if (_onPlayer2.Add(fish.Pointer) && _logs++ < 10)
+        if (_onPlayer2.Add(fish.Ptr()) && _logs++ < 10)
             Plugin.Logger.LogInfo($"Bite: {fish.name} touched player 2; its bite now targets player 2");
     }
 
     internal static void Unmark(Component fish)
     {
-        if (fish != null && _onPlayer2.Remove(fish.Pointer) && _logs++ < 10)
+        if (fish != null && _onPlayer2.Remove(fish.Ptr()) && _logs++ < 10)
             Plugin.Logger.LogInfo($"Bite: {fish.name} finished with player 2");
     }
 

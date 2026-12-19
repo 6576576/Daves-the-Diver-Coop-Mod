@@ -20,7 +20,7 @@ internal static class P2Hud
     internal static ActionSwitchUI Copy => _copy;
 
     internal static bool IsOriginal(ActionSwitchUI ui) =>
-        ui != null && _original != null && _copy != null && ui.Pointer == _original.Pointer;
+        ui != null && _original != null && _copy != null && ui.Ptr() == _original.Ptr();
 
     internal static bool RouteToCopy(ActionSwitchUI ui) => IsOriginal(ui) && SecondDiver.InPlayer2Turn;
 

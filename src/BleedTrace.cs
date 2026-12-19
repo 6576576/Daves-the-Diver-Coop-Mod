@@ -29,7 +29,7 @@ internal static class BleedWatch
         if (p == null)
             return "?";
         var p2 = SecondDiver.Player2;
-        return p2 != null && p.Pointer == p2.Pointer ? "P2" : "P1";
+        return p2 != null && p.Ptr() == p2.Ptr() ? "P2" : "P1";
     }
 
     // Big creatures within 6 m of each diver.

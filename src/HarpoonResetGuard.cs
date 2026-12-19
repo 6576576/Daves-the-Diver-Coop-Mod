@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
-using Il2CppInterop.Runtime.InteropTypes;
 using UnityEngine;
 
 namespace DaveTheDiverCoop;
@@ -16,6 +15,16 @@ internal static class HarpoonResetGuard
 {
     private static int _caught;
     private static bool _compared;
+
+    private static bool IsNull(object o) => o == null || (o is UnityEngine.Object u && u == null);
+
+    private static IEnumerable<FieldInfo> AllFields(Type type)
+    {
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+        for (var t = type; t != null && t != typeof(MonoBehaviour) && t != typeof(object); t = t.BaseType)
+            foreach (var f in t.GetFields(flags))
+                yield return f;
+    }
 
     private static void Prefix() => HitTrace.Gated("enter harpoon reset");
 
@@ -40,28 +49,28 @@ internal static class HarpoonResetGuard
         {
             var p1 = SecondDiver.Player1;
             var good = p1?.GetComponent<InstanceItemInventory>()?.harpoonHandler?.harpoonProjectile;
-            if (good == null || broken == null || good.Pointer == broken.Pointer)
+            if (good == null || broken == null || good.Ptr() == broken.Ptr())
             {
                 Plugin.Logger.LogInfo("Harpoon compare: no healthy bolt to compare with");
                 return;
             }
             var missing = new List<string>();
-            foreach (var property in typeof(HarpoonProjectile).GetProperties(BindingFlags.Instance | BindingFlags.Public))
+            foreach (var field in AllFields(typeof(HarpoonProjectile)))
             {
-                if (!typeof(Il2CppObjectBase).IsAssignableFrom(property.PropertyType) || property.GetIndexParameters().Length > 0)
+                if (field.FieldType.IsValueType)
                     continue;
                 object a, b;
                 try
                 {
-                    a = property.GetValue(good);
-                    b = property.GetValue(broken);
+                    a = field.GetValue(good);
+                    b = field.GetValue(broken);
                 }
                 catch
                 {
                     continue;
                 }
-                if (a != null && b == null)
-                    missing.Add(property.Name);
+                if (!IsNull(a) && IsNull(b))
+                    missing.Add(field.Name);
             }
             Plugin.Logger.LogInfo($"Harpoon compare: player 2's bolt is missing {missing.Count} thing(s) player 1's has: {string.Join(", ", missing)}");
         }
@@ -79,29 +88,29 @@ internal static class HarpoonResetGuard
         if (good == null || copy == null)
             return;
         var filled = new List<string>();
-        foreach (var property in typeof(HarpoonProjectile).GetProperties(BindingFlags.Instance | BindingFlags.Public))
+        foreach (var field in AllFields(typeof(HarpoonProjectile)))
         {
-            if (!typeof(Component).IsAssignableFrom(property.PropertyType) || !property.CanWrite || property.GetIndexParameters().Length > 0)
+            if (!typeof(Component).IsAssignableFrom(field.FieldType) || field.IsInitOnly)
                 continue;
             try
             {
-                if (property.GetValue(copy) != null)
+                if (!IsNull(field.GetValue(copy)))
                     continue;
-                if (property.GetValue(good) is not Component part || !part.transform.IsChildOf(good.transform))
+                if (field.GetValue(good) is not Component part || part == null || !part.transform.IsChildOf(good.transform))
                     continue;
                 var path = RelativePath(good.transform, part.transform);
                 var target = path.Length == 0 ? copy.transform : copy.transform.Find(path);
                 if (target == null)
                     continue;
-                var match = target.GetComponent(part.GetIl2CppType());
-                if (match == null)
+                var match = target.GetComponent(part.GetType()) ?? target.GetComponent(field.FieldType);
+                if (match == null || !field.FieldType.IsInstanceOfType(match))
                     continue;
-                property.SetValue(copy, Activator.CreateInstance(property.PropertyType, match.Pointer));
-                filled.Add(property.Name);
+                field.SetValue(copy, match);
+                filled.Add(field.Name);
             }
             catch (Exception exception)
             {
-                filled.Add($"{property.Name}(failed: {exception.Message})");
+                filled.Add($"{field.Name}(failed: {exception.Message})");
             }
         }
         Plugin.Logger.LogInfo($"Own harpoon: filled in {filled.Count} missing part(s) on player 2's bolt: {string.Join(", ", filled)}");

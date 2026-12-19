@@ -14,7 +14,7 @@ internal static class SharedOxygen
 
     internal static bool IsPlayer2Handler(PlayerBreathHandler handler) =>
         Shared && handler != null && SecondDiver.Player2 != null &&
-        handler.Pointer == SecondDiver.Player2.BreathHandler?.Pointer;
+        handler.Ptr() == SecondDiver.Player2.BreathHandler?.Ptr();
 
     internal static PlayerBreathHandler PlayerOneHandler => SecondDiver.Player1?.BreathHandler;
 

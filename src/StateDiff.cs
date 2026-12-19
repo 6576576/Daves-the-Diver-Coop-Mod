@@ -17,6 +17,27 @@ internal static class StateDiff
     {
         if (target == null)
             return;
+        const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+        for (var t = target.GetType(); t != null && t != typeof(MonoBehaviour) && t != typeof(object); t = t.BaseType)
+        {
+            var ns = t.Namespace ?? "";
+            if (ns.StartsWith("UnityEngine") || ns.StartsWith("System"))
+                continue;
+            foreach (var field in t.GetFields(flags | BindingFlags.DeclaredOnly))
+            {
+                var type = field.FieldType;
+                if (!(type.IsPrimitive || type.IsEnum))
+                    continue;
+                try
+                {
+                    var value = field.GetValue(target);
+                    into[prefix + field.Name] = value is float f ? f.ToString("F2") : value?.ToString();
+                }
+                catch
+                {
+                }
+            }
+        }
         foreach (var property in target.GetType().GetProperties(BindingFlags.Instance | BindingFlags.Public))
         {
             var declaring = property.DeclaringType?.Namespace ?? "";
@@ -26,8 +47,6 @@ internal static class StateDiff
                 continue;
             var type = property.PropertyType;
             if (!(type.IsPrimitive || type.IsEnum))
-                continue;
-            if (property.Name.Contains("NativeMethodInfo") || property.Name.Contains("NativeField"))
                 continue;
             try
             {

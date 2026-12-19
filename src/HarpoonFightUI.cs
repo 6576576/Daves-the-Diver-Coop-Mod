@@ -15,7 +15,7 @@ internal static class HarpoonFight
         get
         {
             var p2 = SecondDiver.Player2;
-            return p2 != null && _fighter != null && _fighter.Pointer == p2.Pointer;
+            return p2 != null && _fighter != null && _fighter.Ptr() == p2.Ptr();
         }
     }
 
@@ -27,7 +27,7 @@ internal static class HarpoonFight
 
     internal static void Ended(PlayerCharacter who)
     {
-        if (_fighter != null && who != null && _fighter.Pointer == who.Pointer)
+        if (_fighter != null && who != null && _fighter.Ptr() == who.Ptr())
             _fighter = null;
     }
 }

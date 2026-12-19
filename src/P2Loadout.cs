@@ -361,7 +361,7 @@ internal static class P2Loadout
     }
 
     // Dave's picture on the page is drawn by the page's costume handler.
-    private static Il2CppReferenceArray<Image> PreviewImages()
+    private static Image[] PreviewImages()
     {
         var handler = _page?._costumeHandler;
         return handler == null ? null : handler.targetUIImages;
@@ -379,9 +379,9 @@ internal static class P2Loadout
             if (sprite == null)
                 continue;
             var swapped = P2Skin.RecoloredForMenu(sprite);
-            if (swapped == null || swapped.Pointer == sprite.Pointer)
+            if (swapped == null || swapped.Ptr() == sprite.Ptr())
                 continue;
-            _previewOriginals[swapped.Pointer] = sprite;
+            _previewOriginals[swapped.Ptr()] = sprite;
             image.sprite = swapped;
             if (_lateLogs < 1)
             {
@@ -402,7 +402,7 @@ internal static class P2Loadout
             {
                 var image = images[i];
                 var sprite = image?.sprite;
-                if (sprite != null && _previewOriginals.TryGetValue(sprite.Pointer, out var original) && original != null)
+                if (sprite != null && _previewOriginals.TryGetValue(sprite.Ptr(), out var original) && original != null)
                     image.sprite = original;
             }
         }

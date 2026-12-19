@@ -51,14 +51,14 @@ internal static class GunAimFix
                 return;
             for (var i = 0; i < list.Count; i++)
                 if (list[i] != null)
-                    keep.Add(list[i].gameObject.Pointer);
+                    keep.Add(list[i].gameObject.Ptr());
         }
         Keep(aim.m_AimTransforms);
         Keep(aim.m_AimTrajectoryNodes);
         var removed = 0;
         foreach (var go in old)
         {
-            if (go == null || keep.Contains(go.Pointer))
+            if (go == null || keep.Contains(go.Ptr()))
                 continue;
             Object.Destroy(go);
             removed++;
@@ -78,18 +78,18 @@ internal static class GunAimFix
         if (list != null)
             for (var i = 0; i < list.Count; i++)
                 if (list[i] != null)
-                    keep.Add(list[i].Pointer);
+                    keep.Add(list[i].Ptr());
         var nodes = aim.m_AimTrajectoryNodes;
         if (nodes != null)
             for (var i = 0; i < nodes.Count; i++)
                 if (nodes[i] != null)
-                    keep.Add(nodes[i].Pointer);
+                    keep.Add(nodes[i].Ptr());
         var root = aim.aimRoot != null ? aim.aimRoot : aim.transform;
         var removed = 0;
         for (var i = root.childCount - 1; i >= 0; i--)
         {
             var child = root.GetChild(i);
-            if (child == null || !child.name.EndsWith("(Clone)") || keep.Contains(child.Pointer))
+            if (child == null || !child.name.EndsWith("(Clone)") || keep.Contains(child.Ptr()))
                 continue;
             Object.Destroy(child.gameObject);
             removed++;
@@ -107,11 +107,11 @@ internal static class GunAimFix
             var spec = gun2?.GunSpec;
             if (spec == null)
                 return;
-            if (spec.Pointer == _checkedSpec)
+            if (spec.Ptr() == _checkedSpec)
                 return;
             if (_checkAt > 0f && Time.realtimeSinceStartup < _checkAt)
                 return;
-            _checkedSpec = spec.Pointer;
+            _checkedSpec = spec.Ptr();
             RemoveCopiedArrows(gun2.aim);
             var gun1 = p1.GetComponent<InstanceItemInventory>()?.gunHandler;
             var before = Describe(gun2);
@@ -127,12 +127,12 @@ internal static class GunAimFix
             if (theirs != null)
                 for (var i = 0; i < theirs.Count; i++)
                     p1Angles += $"{theirs[i].eulerAngles.z:F0} ";
-            Plugin.Logger.LogInfo($"Gun spread: P2 has {mine?.Count ?? -1} starting angles, P1 has {theirs?.Count ?? -1} [{p1Angles}] (P1 gun same={gun1?.GunSpec?.Pointer == spec.Pointer})");
+            Plugin.Logger.LogInfo($"Gun spread: P2 has {mine?.Count ?? -1} starting angles, P1 has {theirs?.Count ?? -1} [{p1Angles}] (P1 gun same={gun1?.GunSpec?.Ptr() == spec.Ptr()})");
             // Rebuilding the aims made duplicate arrows; the spread actually
             // comes from having an aim direction, so only report from here on.
             return;
 #pragma warning disable CS0162
-            if (aim != null && mine != null && mine.Count == 0 && theirs != null && theirs.Count > 0 && gun1.GunSpec?.Pointer == spec.Pointer)
+            if (aim != null && mine != null && mine.Count == 0 && theirs != null && theirs.Count > 0 && gun1.GunSpec?.Ptr() == spec.Ptr())
             {
                 for (var i = 0; i < theirs.Count; i++)
                     mine.Add(theirs[i]);

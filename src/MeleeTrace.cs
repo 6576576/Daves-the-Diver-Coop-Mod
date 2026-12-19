@@ -69,7 +69,7 @@ internal static class MeleeTrace
             {
                 var c2 = p2.m_MeleeActionCommand;
                 var c1 = SecondDiver.Player1?.m_MeleeActionCommand;
-                command = $"p2Command={(c2 != null ? c2.name : "null")} same={(c1 != null && c2 != null && c1.Pointer == c2.Pointer)}";
+                command = $"p2Command={(c2 != null ? c2.name : "null")} same={(c1 != null && c2 != null && c1.Ptr() == c2.Ptr())}";
             }
             catch (System.Exception e) { command = "command read failed: " + e.Message; }
             _snapshotAt = _pressedAt + 0.3f;

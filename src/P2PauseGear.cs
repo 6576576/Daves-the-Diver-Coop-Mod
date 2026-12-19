@@ -84,12 +84,12 @@ internal static class P2PauseGear
             if (sprite == null)
                 return;
             var swapped = P2Skin.RecoloredForMenu(sprite);
-            if (_previewLogs < 1 && swapped != null && swapped.Pointer != sprite.Pointer)
+            if (_previewLogs < 1 && swapped != null && swapped.Ptr() != sprite.Ptr())
             {
                 _previewLogs++;
                 Plugin.Logger.LogInfo($"Pause menu picture: {sprite.name} packed={sprite.packed} rect={sprite.rect} trimmed={sprite.textureRect} -> {swapped.rect}; image size {_preview.rectTransform.rect.size} preserveAspect={_preview.preserveAspect} type={_preview.type}");
             }
-            if (swapped != null && swapped.Pointer != sprite.Pointer)
+            if (swapped != null && swapped.Ptr() != sprite.Ptr())
                 _preview.sprite = swapped;
         }
         catch (Exception exception)
@@ -170,10 +170,10 @@ internal static class P2PauseGear
             var image = images[i]?.TryCast<Image>();
             if (image == null)
                 continue;
-            if (!_colors.TryGetValue(image.Pointer, out var original))
+            if (!_colors.TryGetValue(image.Ptr(), out var original))
             {
                 original = image.color;
-                _colors[image.Pointer] = original;
+                _colors[image.Ptr()] = original;
             }
             image.color = on ? original * Tint : original;
         }

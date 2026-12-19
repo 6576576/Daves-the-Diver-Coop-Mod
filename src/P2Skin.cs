@@ -31,9 +31,9 @@ internal static class P2Skin
             return;
         try
         {
-            if (p2.Pointer != _diver)
+            if (p2.Ptr() != _diver)
             {
-                _diver = p2.Pointer;
+                _diver = p2.Ptr();
                 _renderers = FindBodyRenderers(p2);
             }
             if (_renderers == null)
@@ -46,7 +46,7 @@ internal static class P2Skin
                 if (sprite == null)
                     continue;
                 var swapped = Recolored(sprite);
-                if (swapped != null && renderer.sprite.Pointer != swapped.Pointer)
+                if (swapped != null && renderer.sprite.Ptr() != swapped.Ptr())
                     renderer.sprite = swapped;
             }
         }
@@ -74,7 +74,7 @@ internal static class P2Skin
         {
             var renderer = all[i]?.TryCast<SpriteRenderer>();
             var texture = renderer?.sprite?.texture;
-            if (renderer == null || texture == null || texture.Pointer != sheet.Pointer)
+            if (renderer == null || texture == null || texture.Ptr() != sheet.Ptr())
                 continue;
             renderer.color = Color.white;
             list.Add(renderer);
@@ -95,10 +95,10 @@ internal static class P2Skin
     {
         if (!original.packed)
             return Recolored(original);
-        if (_uiSprites.TryGetValue(original.Pointer, out var done))
+        if (_uiSprites.TryGetValue(original.Ptr(), out var done))
             return done;
         var source = original.texture;
-        if (source == null || _failed.Contains(source.Pointer))
+        if (source == null || _failed.Contains(source.Ptr()))
             return null;
         var sheet = RecoloredSheet(source);
         if (sheet == null)
@@ -109,7 +109,7 @@ internal static class P2Skin
         var width = Mathf.Max(1, Mathf.RoundToInt(full.width));
         var height = Mathf.Max(1, Mathf.RoundToInt(full.height));
         var frame = new Texture2D(width, height, TextureFormat.RGBA32, false);
-        var clear = new Il2CppInterop.Runtime.InteropTypes.Arrays.Il2CppStructArray<Color32>(width * height);
+        var clear = new Color32[width * height];
         frame.SetPixels32(clear);
         var w = Mathf.RoundToInt(trimmed.width);
         var h = Mathf.RoundToInt(trimmed.height);
@@ -121,17 +121,17 @@ internal static class P2Skin
         var pivot = new Vector2(original.pivot.x / full.width, original.pivot.y / full.height);
         var sprite = Sprite.Create(frame, new Rect(0, 0, width, height), pivot, original.pixelsPerUnit, 0, SpriteMeshType.FullRect);
         sprite.name = original.name + " (Player 2 menu)";
-        _uiSprites[original.Pointer] = sprite;
-        _uiSprites[sprite.Pointer] = sprite;
+        _uiSprites[original.Ptr()] = sprite;
+        _uiSprites[sprite.Ptr()] = sprite;
         return sprite;
     }
 
     internal static Sprite Recolored(Sprite original)
     {
-        if (_sprites.TryGetValue(original.Pointer, out var done))
+        if (_sprites.TryGetValue(original.Ptr(), out var done))
             return done;
         var texture = original.texture;
-        if (texture == null || _failed.Contains(texture.Pointer))
+        if (texture == null || _failed.Contains(texture.Ptr()))
             return null;
         var sheet = RecoloredSheet(texture);
         if (sheet == null)
@@ -148,14 +148,14 @@ internal static class P2Skin
         var pivot = new Vector2((original.pivot.x - offset.x) / rect.width, (original.pivot.y - offset.y) / rect.height);
         var sprite = Sprite.Create(sheet, rect, pivot, original.pixelsPerUnit, 0, SpriteMeshType.FullRect);
         sprite.name = original.name + " (Player 2)";
-        _sprites[original.Pointer] = sprite;
-        _sprites[sprite.Pointer] = sprite; // already swapped
+        _sprites[original.Ptr()] = sprite;
+        _sprites[sprite.Ptr()] = sprite; // already swapped
         return sprite;
     }
 
     private static Texture2D RecoloredSheet(Texture2D source)
     {
-        if (_textures.TryGetValue(source.Pointer, out var done))
+        if (_textures.TryGetValue(source.Ptr(), out var done))
             return done;
         try
         {
@@ -183,13 +183,13 @@ internal static class P2Skin
             copy.wrapMode = source.wrapMode;
             copy.name = source.name + " (Player 2)";
             Object.DontDestroyOnLoad(copy);
-            _textures[source.Pointer] = copy;
+            _textures[source.Ptr()] = copy;
             Plugin.Logger.LogInfo($"Player 2 suit colour: recoloured {changed} pixel(s) of {source.name} in {Time.realtimeSinceStartup - started:F2}s");
             return copy;
         }
         catch (Exception exception)
         {
-            _failed.Add(source.Pointer);
+            _failed.Add(source.Ptr());
             Plugin.Logger.LogWarning($"Player 2 suit colour: could not copy {source.name}: {exception.Message}");
             return null;
         }
