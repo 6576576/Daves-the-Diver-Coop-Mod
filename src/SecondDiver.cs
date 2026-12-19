@@ -182,6 +182,7 @@ internal static class SecondDiver
                     {
                         try
                         {
+                            _p2.characterAnimator?.ResetTrigger(MetaData.k_Hash_Idle);
                             _p2.OnStartRangeAttack();
                             Plugin.Logger.LogInfo($"P2 aim: started directly (player 1 {_p1?.GetRangeActionState}); now {_p2.GetRangeActionState}");
                         }
@@ -1561,8 +1562,18 @@ internal static class SecondDiver
             var exitedHit = !anim.GetCurrentAnimatorStateInfo(0).IsName("Hit");
             var rangeCleared = p2.GetRangeActionState == RangeActionState.None;
 
-            result(enteredHit && exitedHit && rangeCleared, "P2 hurt-loop recovery",
-                $"enteredHit={enteredHit} exitedHit={exitedHit} rangeCleared={rangeCleared}");
+            // Also verify that a stale armed Idle trigger (left after OnAfterFreeze
+            // while already in Idle) does not cancel P2's next OnStartRangeAttack.
+            anim.SetTrigger(MetaData.k_Hash_Idle);
+            p2.OnStartRangeAttack();
+            anim.Update(0.02f);
+            var aimAfterStaleIdle = p2.GetRangeActionState == RangeActionState.Aim;
+            p2.OnCancelRangeAttack();
+            p2.SetRangeActionState(RangeActionState.None);
+            anim.ResetTrigger(MetaData.k_Hash_Idle);
+
+            result(enteredHit && exitedHit && rangeCleared && aimAfterStaleIdle, "P2 hurt-loop recovery",
+                $"enteredHit={enteredHit} exitedHit={exitedHit} rangeCleared={rangeCleared} aimAfterStaleIdle={aimAfterStaleIdle}");
         }
         catch (Exception e)
         {

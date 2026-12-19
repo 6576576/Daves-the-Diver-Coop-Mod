@@ -1304,6 +1304,22 @@ internal static class P1FocusTimeScaleIsolatePatch
     }
 }
 
+// Patch 6: Clear any stale armed Idle trigger (e.g. left by OnAfterFreeze after
+// taking damage while already in Idle) so P2's next aim is never instantly cancelled.
+[HarmonyPatch(typeof(PlayerCharacter), nameof(PlayerCharacter.OnStartRangeAttack))]
+internal static class P2ResetStaleIdleBeforeAimPatch
+{
+    private static void Prefix(PlayerCharacter __instance)
+    {
+        var p2 = SecondDiver.Player2;
+        if (p2 != null && __instance != null && __instance.Ptr() == p2.Ptr())
+        {
+            try { __instance.characterAnimator?.ResetTrigger(MetaData.k_Hash_Idle); }
+            catch { }
+        }
+    }
+}
+
 // Patch 4: Immediately restore & untrack any slowed fish when it is disabled, pooled, or destroyed.
 [HarmonyPatch(typeof(FishAISystem), "OnDisable")]
 internal static class P2FocusFishDisablePatch

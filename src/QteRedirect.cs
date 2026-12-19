@@ -125,6 +125,15 @@ internal static class QteRedirect
             return true;
 
         var isP2 = targetMono.Ptr() == p2.Ptr() || targetMono.transform.IsChildOf(p2.transform);
+        // Defensive guard: if a QTE passes P1 while the creature is right on P2
+        // and far from P1, never allow a remote grab on P1.
+        if (!isP2 && SecondDiver.Player1 != null && !NoSharkGrab.IsHoldingP1(qte))
+        {
+            var d1 = Vector2.Distance(qte.transform.position, SecondDiver.Player1.transform.position);
+            var d2 = Vector2.Distance(qte.transform.position, p2.transform.position);
+            if (d1 > 8f && d2 < 5f)
+                isP2 = true;
+        }
         var fishName = NoSharkGrab.FishName(qte);
 
         if (NoSharkGrab.Blocked(fishName))
@@ -280,5 +289,43 @@ internal static class TryQteSkillRunnerPatch
             P2Grab.TryBegin(__instance, "TryQTE");
         }
         return false;
+    }
+}
+
+// Clinging / wave-attack mobs (WaveAttackAIBehaviour / AttachAttackAIBehaviour /
+// WMS_AttachComplete) hardcode Singleton<InGameManager>.Instance.playerCharacter
+// (always P1) in OnUpdate() and snap their transform.position onto P1. If such a
+// creature is targeting P2, block IsInRangeTrigger so it never teleports from P2
+// straight onto P1 (it can still hurt P2 via normal body damage).
+[HarmonyPatch(typeof(WaveAttackAIBehaviour), nameof(WaveAttackAIBehaviour.IsInRangeTrigger))]
+internal static class WaveAttachNoP2TeleportPatch
+{
+    private static bool Prefix(DR.AI.SABaseFishSystem __0, ref bool __result)
+    {
+        var p2 = SecondDiver.Player2;
+        if (p2 == null || __0 == null || NoSharkGrab.TestOff)
+            return true;
+        try
+        {
+            var target = __0.Target;
+            if (target != null && GrabRedirect.TargetsPlayer2(target))
+            {
+                __result = false;
+                return false;
+            }
+            var p1 = SecondDiver.Player1;
+            if (p1 != null)
+            {
+                var d1 = Vector2.Distance(__0.transform.position, p1.transform.position);
+                var d2 = Vector2.Distance(__0.transform.position, p2.transform.position);
+                if (d1 > 8f && d2 < 5f)
+                {
+                    __result = false;
+                    return false;
+                }
+            }
+        }
+        catch { }
+        return true;
     }
 }
