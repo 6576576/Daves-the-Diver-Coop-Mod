@@ -228,6 +228,7 @@ internal static class SecondDiver
             Plugin.Logger.LogInfo($"Fire pressed by {(p1Fired ? "P1" : "P2")}: " + DescribeHarpoons());
             Plugin.Logger.LogInfo("Visuals at fire: " + DescribeVisuals());
         }
+        SplitScreenCamera.Tick(_p1, _p2);
         CoopCamera.Tick(_p1, _p2);
         SharedOxygen.Mirror();
         P2Oxygen.Tick(_p1, _p2);
@@ -516,6 +517,8 @@ internal static class SecondDiver
             var camera = Object.FindFirstObjectByType<global::CameraManager>();
             if (camera != null && camera.IsSecondTarget(p2.transform))
                 camera.RemoveSecondTarget();
+            SplitScreenCamera.Stop();
+            P2HarpoonFocus.RestoreAll();
             CoopCamera.Stop(_p1);
             DiveIn.Finish();
             P2Hud.Destroy();
@@ -604,6 +607,8 @@ internal static class SecondDiver
                 _p2Body.velocity = velocity * Mathf.Pow(0.02f, Time.deltaTime);
         }
         var aim = P2Keys.Aim;
+        if (aiming)
+            aim = P2HarpoonFocus.ApplyAimAssist(character, aim);
         character.aimInput = aim;
         character.aimInputRight = aim;
     }

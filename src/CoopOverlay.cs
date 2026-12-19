@@ -67,6 +67,7 @@ internal static class CoopOverlay
                 .Append("  (").Append(P2Keys.JoinKeyName).Append(" to leave)\n");
             text.Append(P2Pad.Connected ? $"Controller {P2Pad.Slot + 1} connected\n" : "Controller: press LB + RB together on it to claim\n");
             text.Append("F2: hide this panel\n");
+            text.Append("F1: toggle split-screen / shared camera\n");
             foreach (var (_, keys, label) in P2Keys.Bindings)
             {
                 if (string.IsNullOrWhiteSpace(keys))

@@ -329,7 +329,7 @@ internal static class P2Grab
         if (!Held || _gameBar)
             return;
         var p2 = SecondDiver.Player2;
-        var cam = Camera.main;
+        var cam = SplitScreenCamera.CameraForPlayer2 ?? Camera.main;
         if (p2 == null || cam == null)
             return;
         _style ??= new GUIStyle(GUI.skin.label)

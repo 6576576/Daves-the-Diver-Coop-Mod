@@ -54,8 +54,30 @@ internal static class HarpoonFightGaugeOverP2
             SecondDiver.BeginPlayer2Turn(SecondDiver.Player2);
     }
 
-    private static void Postfix(bool __state)
+    private static void Postfix(StickShakeFightUI __instance, bool __state)
     {
+        try
+        {
+            if (SplitScreenCamera.Active && __instance != null && __instance.transform.parent != null)
+            {
+                var p2Fight = HarpoonFight.Player2Fighting;
+                var fighter = p2Fight ? SecondDiver.Player2 : SecondDiver.Player1;
+                var pos = fighter != null
+                    ? fighter.transform.position
+                    : (Singleton<InGameManager>.hasInstance ? Singleton<InGameManager>.Instance.playerCharacterPosition : Vector3.zero);
+                var cam = p2Fight
+                    ? (SplitScreenCamera.CameraForPlayer2 ?? SplitScreenCamera.CameraForPlayer1)
+                    : SplitScreenCamera.CameraForPlayer1;
+                var v = SplitScreenCamera.WorldToFullViewport(cam, pos);
+                var rt = __instance.transform.parent.rectTransform();
+                if (rt != null)
+                {
+                    rt.anchorMin = v;
+                    rt.anchorMax = v;
+                }
+            }
+        }
+        catch { }
         if (__state)
             SecondDiver.EndPlayer2Turn(SecondDiver.Player2);
     }

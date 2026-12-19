@@ -81,9 +81,11 @@ internal static class CoopExtendedTests
         {
             switch (_stage)
             {
-                // Stage 0: Bug 3.2 — Flash & material isolation (still in dive scene)
+                // Stage 0: Dive-scene checks — Bug 3.2 (flash), Split-Screen Dual Cameras, P2 Harpoon Focus
                 case 0:
                     RunFlashIsolationTest();
+                    SplitScreenCamera.RunAutomatedTest(Result);
+                    P2HarpoonFocus.RunAutomatedTest(Result);
                     Next(1);
                     break;
 
@@ -319,7 +321,7 @@ internal static class CoopExtendedTests
         var targetOk = nearP2 == p2 && nearP1 == p1;
         var p2Healthy = p2.BreathHandler != null && p2.BreathHandler.HP > 0f && !p2.IsActionLock;
         Result(inBoss && targetOk && p2Healthy, "Boss fight co-op (3.1b)",
-            $"scene={SceneManager.GetActiveScene().name}, inBoss={inBoss}, nearestSwitch={targetOk}, p2O2={p2.BreathHandler?.HP:F0}");
+            $"scene={SceneManager.GetActiveScene().name}, inBoss={inBoss}, nearestSwitch={targetOk}, splitActive={SplitScreenCamera.Active}, p2O2={p2.BreathHandler?.HP:F0}");
 
         // Verify StoryCoop camera yield & O2 protection logic.
         var beforeO2 = p2.BreathHandler.HP;

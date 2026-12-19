@@ -22,10 +22,21 @@ internal static class CameraGuard
                (p2 != null && (target.Ptr() == p2.transform.Ptr() || target.IsChildOf(p2.transform)));
     }
 
+    internal static bool IsPlayer2(Transform target)
+    {
+        if (target == null)
+            return false;
+        var p2 = SecondDiver.Player2;
+        return p2 != null && (target.Ptr() == p2.transform.Ptr() || target.IsChildOf(p2.transform));
+    }
+
+    internal static bool ShouldBlockP2Hijack(Transform target) =>
+        SplitScreenCamera.Active && (IsPlayer2(target) || SecondDiver.InPlayer2Turn);
+
     // Returns true when the request was redirected to the midpoint.
     internal static bool Redirect(string what, ref Transform target)
     {
-        if (StoryCoop.InStory)
+        if (StoryCoop.InStory || SplitScreenCamera.Active)
             return false;
         var anchor = CoopCamera.AnchorTransform;
         var redirect = SecondDiver.Player2 != null && CoopCamera.Following && anchor != null && IsDiver(target);
@@ -46,11 +57,17 @@ internal static class CameraGuard
 [HarmonyPatch(typeof(global::CameraManager), nameof(global::CameraManager.ChangeTarget))]
 internal static class CameraGuardChangeTarget
 {
-    private static void Prefix(ref Transform __0)
+    private static bool Prefix(ref Transform __0)
     {
+        if (CameraGuard.ShouldBlockP2Hijack(__0))
+        {
+            CameraGuard.Log("change target (blocked P2 in split-screen)", __0, false);
+            return false;
+        }
         if (CoopCamera.AnchorTransform != null && __0 != null && __0.Ptr() == CoopCamera.AnchorTransform.Ptr())
-            return; // the mod's own call
+            return true; // the mod's own call
         CameraGuard.Redirect("change target", ref __0);
+        return true;
     }
 }
 
@@ -59,6 +76,11 @@ internal static class CameraGuardChangeTargetReset
 {
     private static bool Prefix(global::CameraManager __instance, ref Transform __0)
     {
+        if (CameraGuard.ShouldBlockP2Hijack(__0))
+        {
+            CameraGuard.Log("change target + snap (blocked P2 in split-screen)", __0, false);
+            return false;
+        }
         if (!CameraGuard.Redirect("change target + snap", ref __0))
             return true;
         __instance.ChangeTarget(__0); // follow the midpoint without snapping
@@ -69,13 +91,31 @@ internal static class CameraGuardChangeTargetReset
 [HarmonyPatch(typeof(global::CameraManager), nameof(global::CameraManager.ChangeTargetAndMoveSpeed))]
 internal static class CameraGuardChangeTargetSpeed
 {
-    private static void Prefix(ref Transform __0) => CameraGuard.Redirect("change target + speed", ref __0);
+    private static bool Prefix(ref Transform __0)
+    {
+        if (CameraGuard.ShouldBlockP2Hijack(__0))
+        {
+            CameraGuard.Log("change target + speed (blocked P2 in split-screen)", __0, false);
+            return false;
+        }
+        CameraGuard.Redirect("change target + speed", ref __0);
+        return true;
+    }
 }
 
 [HarmonyPatch(typeof(global::CameraManager), nameof(global::CameraManager.EndDummyCameraTarget))]
 internal static class CameraGuardEndDummy
 {
-    private static void Prefix(ref Transform __0) => CameraGuard.Redirect("end temporary target", ref __0);
+    private static bool Prefix(ref Transform __0)
+    {
+        if (CameraGuard.ShouldBlockP2Hijack(__0))
+        {
+            CameraGuard.Log("end temporary target (blocked P2 in split-screen)", __0, false);
+            return false;
+        }
+        CameraGuard.Redirect("end temporary target", ref __0);
+        return true;
+    }
 }
 
 [HarmonyPatch(typeof(global::CameraManager), nameof(global::CameraManager.SetCameraPositionToTarget))]
@@ -83,6 +123,12 @@ internal static class CameraGuardSetPosition
 {
     private static bool Prefix(Transform __0)
     {
+        if (SplitScreenCamera.Active)
+        {
+            var block = CameraGuard.ShouldBlockP2Hijack(__0);
+            CameraGuard.Log("move camera to target", __0, block);
+            return !block;
+        }
         var skip = SecondDiver.Player2 != null && CoopCamera.Following && CameraGuard.IsDiver(__0);
         CameraGuard.Log("move camera to target", __0, skip);
         return !skip;
@@ -94,6 +140,12 @@ internal static class CameraGuardInstantMove
 {
     private static bool Prefix(Vector2 __0)
     {
+        if (SplitScreenCamera.Active)
+        {
+            var block = SecondDiver.InPlayer2Turn;
+            CameraGuard.Log($"instant move to {__0}", null, block);
+            return !block;
+        }
         var skip = SecondDiver.Player2 != null && CoopCamera.Following;
         CameraGuard.Log($"instant move to {__0}", null, skip);
         return !skip;
@@ -109,13 +161,33 @@ internal static class CameraGuardForceUpdate
 [HarmonyPatch(typeof(global::CameraManager), nameof(global::CameraManager.AddSecondTarget))]
 internal static class CameraGuardAddSecond
 {
-    private static void Prefix(Transform __0) => CameraGuard.Log("add second target", __0, false);
+    private static bool Prefix(Transform __0)
+    {
+        if (CameraGuard.ShouldBlockP2Hijack(__0))
+        {
+            CameraGuard.Log("add second target (blocked P2 in split-screen)", __0, false);
+            return false;
+        }
+        CameraGuard.Log("add second target", __0, false);
+        return true;
+    }
 }
 
 [HarmonyPatch(typeof(global::CameraManager), nameof(global::CameraManager.Shake), new[] { typeof(float), typeof(float), typeof(float), typeof(bool) })]
 internal static class CameraGuardShake
 {
-    private static void Prefix() { HitTrace.Gated("enter camera shake"); CameraGuard.Log("shake", null, false); }
+    private static bool Prefix(float __0, float __1)
+    {
+        if (SplitScreenCamera.Active && SecondDiver.InPlayer2Turn)
+        {
+            SplitScreenCamera.ShakeP2(__0, __1);
+            return false;
+        }
+        HitTrace.Gated("enter camera shake");
+        CameraGuard.Log("shake", null, false);
+        return true;
+    }
+
     private static void Postfix() => HitTrace.Gated("leave camera shake");
 }
 
@@ -124,13 +196,21 @@ internal static class CameraGuardShake
 [HarmonyPatch(typeof(global::CameraManager), nameof(global::CameraManager.CameraUpdate_Impl))]
 internal static class CameraHoldAfterUpdate
 {
-    private static void Postfix() => CoopCamera.HoldPosition();
+    private static void Postfix()
+    {
+        if (!SplitScreenCamera.Active)
+            CoopCamera.HoldPosition();
+    }
 }
 
 [HarmonyPatch(typeof(global::CameraManager), nameof(global::CameraManager.FixedUpdate))]
 internal static class CameraHoldAfterFixedUpdate
 {
-    private static void Postfix() => CoopCamera.HoldPosition();
+    private static void Postfix()
+    {
+        if (!SplitScreenCamera.Active)
+            CoopCamera.HoldPosition();
+    }
 }
 
 [HarmonyPatch(typeof(global::CameraManager), nameof(global::CameraManager.RemoveSecondTarget))]

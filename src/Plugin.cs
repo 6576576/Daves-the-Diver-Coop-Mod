@@ -23,6 +23,8 @@ public sealed class Plugin : BaseUnityPlugin
         FishSpawner.Bind(Config);
         NoSharkGrab.Bind(Config);
         P2Grab.Bind(Config);
+        SplitScreenCamera.Bind(Config);
+        P2HarpoonFocus.Bind(Config);
         CoopTest.Bind(Config);
         CoopExtendedTests.Bind(Config);
         KeyboardFilter.SelfTest();
@@ -95,6 +97,7 @@ public sealed class CoopBehaviour : MonoBehaviour
         KeyboardFilter.Tick(P2Keys.Joined && (P2Keys.FilterPlayerOne || SushiCoop.Player2ScreenOpen || PhotoP2.Open));
         SecondDiver.Tick(P2Keys.Joined);
         P2FlashFix.Tick(SecondDiver.Player1, SecondDiver.Player2);
+        P2HarpoonFocus.Tick(SecondDiver.Player1, SecondDiver.Player2);
         StoryCoop.Tick();
         BossCoop.Tick();
         try { P2Interact.Tick(); } catch (System.Exception e) { Plugin.Logger.LogWarning($"P2 interact: {e.Message}"); }
@@ -174,6 +177,7 @@ public sealed class CoopBehaviour : MonoBehaviour
         SecondDiver.SyncWeaponVisuals();
         CoopCamera.Drive();
         CoopCamera.Leash(SecondDiver.Player2);
+        SplitScreenCamera.LateTick(SecondDiver.Player1, SecondDiver.Player2);
         SecondDiver.TracePhase(SecondDiver.Player2, "late-synced");
     }
 
@@ -275,6 +279,8 @@ public sealed class CoopBehaviour : MonoBehaviour
 
     private void OnGUI()
     {
+        SplitScreenCamera.DrawDivider();
+        P2HarpoonFocus.Draw();
         CoopOverlay.Draw();
         P2Grab.Draw();
         SushiParallelQTE.Draw();

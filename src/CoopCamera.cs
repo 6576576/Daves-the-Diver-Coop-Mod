@@ -29,6 +29,12 @@ internal static class CoopCamera
             Stop(p1);
             return;
         }
+        if (SplitScreenCamera.Active)
+        {
+            if (_following)
+                Stop(p1);
+            return;
+        }
         try
         {
             if (_anchor == null)
@@ -81,7 +87,7 @@ internal static class CoopCamera
     // After the game's own camera step: put the camera back where the mod has it.
     internal static void HoldPosition()
     {
-        if (!_following || !_haveLastSet || _camera == null || StoryCoop.InStory)
+        if (SplitScreenCamera.Active || !_following || !_haveLastSet || _camera == null || StoryCoop.InStory)
             return;
         try
         {
@@ -132,7 +138,7 @@ internal static class CoopCamera
     // ourselves toward the midpoint (same offset it had from player 1).
     internal static void Drive()
     {
-        if (!_following || !_haveOffset || _camera == null || _anchor == null || StoryCoop.InStory)
+        if (SplitScreenCamera.Active || !_following || !_haveOffset || _camera == null || _anchor == null || StoryCoop.InStory)
             return;
         try
         {
@@ -169,7 +175,7 @@ internal static class CoopCamera
     // Called after the frame's movement: keep player 2 on screen.
     internal static void Leash(PlayerCharacter p2)
     {
-        if (p2 == null || !_following || DiveIn.Active)
+        if (SplitScreenCamera.Active || p2 == null || !_following || DiveIn.Active)
             return;
         var view = Camera.main;
         if (view == null)

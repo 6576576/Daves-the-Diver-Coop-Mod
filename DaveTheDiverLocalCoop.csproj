@@ -35,12 +35,13 @@
     <Reference Include="WeaponSystem" HintPath="$(GameManaged)\WeaponSystem.dll" Private="false" Publicize="true" />
     <Reference Include="EzCoding" HintPath="$(GameManaged)\EzCoding.dll" Private="false" Publicize="true" />
     <Reference Include="Unity.InputSystem" HintPath="$(GameManaged)\Unity.InputSystem.dll" Private="false" Publicize="true" />
+    <Reference Include="AutoActivatorJobAD" HintPath="$(GameManaged)\AutoActivatorJobAD.dll" Private="false" Publicize="true" />
   </ItemGroup>
 
   <!-- Everything else the game ships (Unity modules, libraries), without the .NET framework itself. -->
   <ItemGroup>
     <Reference Include="$(GameManaged)\*.dll"
-               Exclude="$(GameManaged)\mscorlib.dll;$(GameManaged)\netstandard.dll;$(GameManaged)\System*.dll;$(GameManaged)\Mono.*.dll;$(GameManaged)\Microsoft.*.dll;$(GameManaged)\Assembly-CSharp.dll;$(GameManaged)\Assembly-CSharp-firstpass.dll;$(GameManaged)\InputSystemWrapper.dll;$(GameManaged)\WeaponSystem.dll;$(GameManaged)\EzCoding.dll;$(GameManaged)\Unity.InputSystem.dll;$(GameManaged)\*Tests*.dll;$(GameManaged)\*Editor*.dll"
+               Exclude="$(GameManaged)\mscorlib.dll;$(GameManaged)\netstandard.dll;$(GameManaged)\System*.dll;$(GameManaged)\Mono.*.dll;$(GameManaged)\Microsoft.*.dll;$(GameManaged)\Assembly-CSharp.dll;$(GameManaged)\Assembly-CSharp-firstpass.dll;$(GameManaged)\InputSystemWrapper.dll;$(GameManaged)\WeaponSystem.dll;$(GameManaged)\EzCoding.dll;$(GameManaged)\Unity.InputSystem.dll;$(GameManaged)\AutoActivatorJobAD.dll;$(GameManaged)\*Tests*.dll;$(GameManaged)\*Editor*.dll"
                Private="false" />
   </ItemGroup>
 

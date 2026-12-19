@@ -153,7 +153,7 @@ internal static class P2MashUI
     {
         if (_root == null || _canvas == null)
             return;
-        var cam = Camera.main;
+        var cam = SplitScreenCamera.CameraForPlayer2 ?? Camera.main;
         if (cam == null)
             return;
         var screen = (Vector2)cam.WorldToScreenPoint(world) + new Vector2(0f, Screen.height * 0.12f);
